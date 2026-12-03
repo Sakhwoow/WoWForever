@@ -117,7 +117,8 @@ redistributing. Source files of the module do not carry per-file headers; this n
   `2026_11_16_80_world_forever_item_proc_ppm_measured.sql`: from [wowsims/forever](https://github.com/wowsims/forever)
   (`tools/database/overrides/weapon_procs.go`), MIT licence, copyright the wowsims contributors. Only the rates were taken.
 - Forever Combat Nameplates (`src/modules/PlayerbotV2/Addon/ForeverCombatNameplates` and the combat nameplate filter in `Player.cpp`,
-  `ChatHandler.cpp`, `WorldSession.cpp` and `ViewerDependentValues.h`): by SIN, GPL-2.0 (COPYING in the add-on folder).
+  `ChatHandler.cpp`, `WorldSession.cpp` and `ViewerDependentValues.h`): contributed with permission to use it as this project's own
+  work, so it is part of our own code and licensed GPL-2.0-or-later.
 - The Hallow's End link for the Southshore Stink Bomb Counter in `sql/custom/world/2026_11_16_97_*.sql` and the Pledge of Adoration
   cards in `2026_11_19_98_*.sql` were checked against
   [cmangos classic-db](https://github.com/cmangos/classic-db) (GPL-2.0).
