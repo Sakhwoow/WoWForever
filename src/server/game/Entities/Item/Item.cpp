@@ -16,6 +16,7 @@
  */
 
 #include "Item.h"
+#include "StackLimit.h"
 #include "ArtifactPackets.h"
 #include "AzeriteEmpoweredItem.h"
 #include "AzeriteItem.h"
@@ -1522,8 +1523,12 @@ InventoryResult Item::CanBeMergedPartlyWith(ItemTemplate const* proto) const
     if (GetEntry() != proto->GetId())
         return EQUIP_ERR_CANT_STACK;
 
-    // check free space (full stacks can't be target of merge
-    if (GetCount() >= proto->GetMaxStackSize())
+    // check free space (full stacks can't be target of merge)
+    uint32 maxStack = proto->GetMaxStackSize();
+    if (Player* owner = GetOwner())
+        maxStack = StackLimit::GetMaxStackFor(owner, proto);
+
+    if (GetCount() >= maxStack)
         return EQUIP_ERR_CANT_STACK;
 
     return EQUIP_ERR_OK;
@@ -1786,8 +1791,12 @@ Item* Item::CreateItem(uint32 itemEntry, uint32 count, ItemContext context, Play
     ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemEntry);
     if (proto)
     {
-        if (count > proto->GetMaxStackSize())
-            count = proto->GetMaxStackSize();
+        uint32 maxStack = proto->GetMaxStackSize();
+        if (player)
+            maxStack = StackLimit::GetMaxStackFor(player, proto);
+
+        if (count > maxStack)
+            count = maxStack;
 
         ASSERT_NODEBUGINFO(count != 0, "proto->Stackable == 0 but checked at loading already");
 

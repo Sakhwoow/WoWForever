@@ -16,6 +16,7 @@
  */
 
 #include "Player.h"
+#include "StackLimit.h"
 #include "ClassicWeaponImbue.h"
 #include "CombatEnchantProc.h"
 #include "DeathRecap.h"
@@ -11403,7 +11404,7 @@ InventoryResult Player::CanStoreItem_InSpecificSlot(uint8 bag, uint8 slot, ItemP
         }
 
         // non empty stack with space
-        need_space = pProto->GetMaxStackSize();
+        need_space = StackLimit::GetMaxStackFor(this, pProto);
     }
     // non empty slot, check item type
     else
@@ -11414,7 +11415,7 @@ InventoryResult Player::CanStoreItem_InSpecificSlot(uint8 bag, uint8 slot, ItemP
             return res;
 
         // free stack space or infinity
-        need_space = pProto->GetMaxStackSize() - pItem2->GetCount();
+        need_space = StackLimit::GetMaxStackFor(this, pProto) - pItem2->GetCount();
     }
 
     if (need_space > count)
@@ -11476,7 +11477,7 @@ InventoryResult Player::CanStoreItem_InBag(uint8 bag, ItemPosCountVec &dest, Ite
         if ((pItem2 != nullptr) != merge)
             continue;
 
-        uint32 need_space = pProto->GetMaxStackSize();
+        uint32 need_space = StackLimit::GetMaxStackFor(this, pProto);
 
         if (pItem2)
         {
@@ -11526,7 +11527,7 @@ InventoryResult Player::CanStoreItem_InInventorySlots(uint8 slot_begin, uint8 sl
         if ((pItem2 != nullptr) != merge)
             continue;
 
-        uint32 need_space = pProto->GetMaxStackSize();
+        uint32 need_space = StackLimit::GetMaxStackFor(this, pProto);
 
         if (pItem2)
         {
@@ -11944,10 +11945,10 @@ InventoryResult Player::CanStoreItems(Item** items, int count, uint32* offending
             for (int t = KEYRING_SLOT_START; keyRing && t < KEYRING_SLOT_END; ++t)
             {
                 item2 = keyRingPointers[t - KEYRING_SLOT_START];
-                if (item2 && item2->CanBeMergedPartlyWith(pProto) == EQUIP_ERR_OK && keyRingCounts[t - KEYRING_SLOT_START] < pProto->GetMaxStackSize())
+                if (item2 && item2->CanBeMergedPartlyWith(pProto) == EQUIP_ERR_OK && keyRingCounts[t - KEYRING_SLOT_START] < StackLimit::GetMaxStackFor(this, pProto))
                 {
                     keyRingCounts[t - KEYRING_SLOT_START] += remaining_count;
-                    remaining_count = keyRingCounts[t - KEYRING_SLOT_START] < pProto->GetMaxStackSize() ? 0 : keyRingCounts[t - KEYRING_SLOT_START] - pProto->GetMaxStackSize();
+                    remaining_count = keyRingCounts[t - KEYRING_SLOT_START] < StackLimit::GetMaxStackFor(this, pProto) ? 0 : keyRingCounts[t - KEYRING_SLOT_START] - StackLimit::GetMaxStackFor(this, pProto);
 
                     b_found = remaining_count == 0;
                     if (b_found)
@@ -11961,10 +11962,10 @@ InventoryResult Player::CanStoreItems(Item** items, int count, uint32* offending
             for (int t = INVENTORY_SLOT_ITEM_START; t < inventoryEnd; ++t)
             {
                 item2 = inventoryPointers[t-INVENTORY_SLOT_ITEM_START];
-                if (item2 && item2->CanBeMergedPartlyWith(pProto) == EQUIP_ERR_OK && inventoryCounts[t-INVENTORY_SLOT_ITEM_START] < pProto->GetMaxStackSize())
+                if (item2 && item2->CanBeMergedPartlyWith(pProto) == EQUIP_ERR_OK && inventoryCounts[t-INVENTORY_SLOT_ITEM_START] < StackLimit::GetMaxStackFor(this, pProto))
                 {
                     inventoryCounts[t-INVENTORY_SLOT_ITEM_START] += remaining_count;
-                    remaining_count = inventoryCounts[t-INVENTORY_SLOT_ITEM_START] < pProto->GetMaxStackSize() ? 0 : inventoryCounts[t-INVENTORY_SLOT_ITEM_START] - pProto->GetMaxStackSize();
+                    remaining_count = inventoryCounts[t-INVENTORY_SLOT_ITEM_START] < StackLimit::GetMaxStackFor(this, pProto) ? 0 : inventoryCounts[t-INVENTORY_SLOT_ITEM_START] - StackLimit::GetMaxStackFor(this, pProto);
 
                     b_found = remaining_count == 0;
                     // if no pieces of the stack remain, then stop checking stock bag
@@ -11986,11 +11987,11 @@ InventoryResult Player::CanStoreItems(Item** items, int count, uint32* offending
                     for (uint32 j = 0; j < bag->GetBagSize(); j++)
                     {
                         item2 = bagPointers[t-INVENTORY_SLOT_BAG_START][j];
-                        if (item2 && item2->CanBeMergedPartlyWith(pProto) == EQUIP_ERR_OK && bagCounts[t-INVENTORY_SLOT_BAG_START][j] < pProto->GetMaxStackSize())
+                        if (item2 && item2->CanBeMergedPartlyWith(pProto) == EQUIP_ERR_OK && bagCounts[t-INVENTORY_SLOT_BAG_START][j] < StackLimit::GetMaxStackFor(this, pProto))
                         {
                             // add count to stack so that later items in the list do not double-book
                             bagCounts[t-INVENTORY_SLOT_BAG_START][j] += remaining_count;
-                            remaining_count = bagCounts[t-INVENTORY_SLOT_BAG_START][j] < pProto->GetMaxStackSize() ? 0 : bagCounts[t-INVENTORY_SLOT_BAG_START][j] - pProto->GetMaxStackSize();
+                            remaining_count = bagCounts[t-INVENTORY_SLOT_BAG_START][j] < StackLimit::GetMaxStackFor(this, pProto) ? 0 : bagCounts[t-INVENTORY_SLOT_BAG_START][j] - StackLimit::GetMaxStackFor(this, pProto);
 
                             b_found = remaining_count == 0;
 
@@ -14223,7 +14224,7 @@ void Player::SwapItem(uint16 src, uint16 dst)
         // can be merge/fill
         if (msg == EQUIP_ERR_OK)
         {
-            if (pSrcItem->GetCount() + pDstItem->GetCount() <= pSrcItem->GetTemplate()->GetMaxStackSize())
+            if (pSrcItem->GetCount() + pDstItem->GetCount() <= StackLimit::GetMaxStackFor(this, pSrcItem->GetTemplate()))
             {
                 RemoveItem(srcbag, srcslot, true);
 
@@ -14242,8 +14243,8 @@ void Player::SwapItem(uint16 src, uint16 dst)
             }
             else
             {
-                pSrcItem->SetCount(pSrcItem->GetCount() + pDstItem->GetCount() - pSrcItem->GetTemplate()->GetMaxStackSize());
-                pDstItem->SetCount(pSrcItem->GetTemplate()->GetMaxStackSize());
+                pSrcItem->SetCount(pSrcItem->GetCount() + pDstItem->GetCount() - StackLimit::GetMaxStackFor(this, pSrcItem->GetTemplate()));
+                pDstItem->SetCount(StackLimit::GetMaxStackFor(this, pSrcItem->GetTemplate()));
                 pSrcItem->SetState(ITEM_CHANGED, this);
                 pDstItem->SetState(ITEM_CHANGED, this);
                 if (IsInWorld())
@@ -34553,4 +34554,104 @@ bool Player::CanExecutePendingSpellCastRequest()
         return false;
 
     return true;
+}
+
+
+/*********************************************************/
+/***        PER-CHARACTER STACK LIMIT (SHOP)           ***/
+/*********************************************************/
+
+#include "StackLimit.h"
+#include "ItemTemplate.h"
+#include "CharacterDatabase.h"
+
+#include <algorithm>
+#include <mutex>
+#include <unordered_map>
+
+namespace StackLimit
+{
+    namespace
+    {
+        std::mutex _stackMutex;
+        std::unordered_map<ObjectGuid::LowType, uint32> _stackTiers;
+
+        uint32 TierFor(ObjectGuid::LowType guid)
+        {
+            std::lock_guard<std::mutex> lock(_stackMutex);
+            auto itr = _stackTiers.find(guid);
+            return itr == _stackTiers.end() ? MinTier : itr->second;
+        }
+
+        void EnsureLoaded(ObjectGuid::LowType guid)
+        {
+            {
+                std::lock_guard<std::mutex> lock(_stackMutex);
+                if (_stackTiers.find(guid) != _stackTiers.end())
+                    return;
+            }
+            Load(guid);
+        }
+    }
+
+    void Load(ObjectGuid::LowType guid)
+    {
+        uint32 tier = MinTier;
+        std::string query = "SELECT tier FROM character_stack_limit WHERE guid = " + std::to_string(guid);
+        if (QueryResult result = CharacterDatabase.Query(query.c_str()))
+            tier = result->Fetch()[0].GetUInt32();
+
+        std::lock_guard<std::mutex> lock(_stackMutex);
+        _stackTiers[guid] = std::clamp<uint32>(tier, MinTier, MaxTier);
+    }
+
+    void SetTier(ObjectGuid::LowType guid, uint32 tier)
+    {
+        tier = std::clamp<uint32>(tier, MinTier, MaxTier);
+        {
+            std::lock_guard<std::mutex> lock(_stackMutex);
+            _stackTiers[guid] = tier;
+        }
+        CharacterDatabase.DirectPExecute("REPLACE INTO character_stack_limit (guid, tier) VALUES ({}, {})", guid, tier);
+    }
+
+    uint32 GetTier(ObjectGuid::LowType guid)
+    {
+        return TierFor(guid);
+    }
+
+    uint32 GetMaxStackFor(Player const* player, ItemTemplate const* proto)
+    {
+        if (!proto)
+            return 1;
+
+        uint32 base = proto->GetMaxStackSize();
+        if (!player || base <= 1)
+            return base;
+
+        // ammo keeps its own stack size (200), the shop expansion does not touch it
+        if (proto->GetClass() == ITEM_CLASS_PROJECTILE)
+            return base;
+
+        ObjectGuid::LowType guid = player->GetGUID().GetCounter();
+        EnsureLoaded(guid);
+        return std::min(base, TierFor(guid));
+    }
+
+    uint32 GetMaxStackFor(ObjectGuid::LowType guid, ItemTemplate const* proto)
+    {
+        if (!proto)
+            return 1;
+
+        uint32 base = proto->GetMaxStackSize();
+        if (base <= 1)
+            return base;
+
+        // ammo keeps its own stack size (200), the shop expansion does not touch it
+        if (proto->GetClass() == ITEM_CLASS_PROJECTILE)
+            return base;
+
+        EnsureLoaded(guid);
+        return std::min(base, TierFor(guid));
+    }
 }

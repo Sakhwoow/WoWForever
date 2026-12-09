@@ -3138,6 +3138,17 @@ void SpellMgr::LoadSpellInfoCustomAttributes()
         if (TalentEntry const* talentInfo = sTalentStore.LookupEntry(i))
             talentSpells.insert(talentInfo->SpellID);
 
+    // Ghostly Pack (item 286756, spell 1321233): the wolf-visual trigger spells
+    // (1323493 / 1323902 / 1323903) are stored as debuffs (SPELL_ATTR0_AURA_IS_DEBUFF).
+    // SpellInfo::_isPositiveEffectImpl propagates that to the mount aura through the
+    // FORCE_CAST recursion, so the aura becomes "negative" and CMSG_CANCEL_MOUNT_AURA /
+    // CMSG_CANCEL_AURA refuse to remove it (SpellHandler.cpp), leaving the player mounted
+    // forever. The attribute has to be normalized before _InitializeSpellPositivity() runs
+    // for the spells below.
+    for (SpellInfo const& spellInfo : mSpellInfoMap)
+        if (spellInfo.Id == 1323493 || spellInfo.Id == 1323902 || spellInfo.Id == 1323903)
+            const_cast<SpellInfo&>(spellInfo).Attributes &= ~SPELL_ATTR0_AURA_IS_DEBUFF;
+
     for (SpellInfo const& spellInfo : mSpellInfoMap)
     {
         SpellInfo* spellInfoMutable = const_cast<SpellInfo*>(&spellInfo);
@@ -4221,6 +4232,17 @@ bool SpellMgr::IsClassicVersusProcExcluded(uint32 spellId, Unit const* enemy) co
 void SpellMgr::LoadSpellInfoCorrections()
 {
     uint32 oldMSTime = getMSTime();
+
+    // Ghostly Pack (item 286756, spell 1321233): the FORCE_CAST_2 wolf-visual triggers are cast
+    // right after the mount aura is applied. They have no ALLOW_WHILE_MOUNTED, fail the cast
+    // check and the client shows "You are mounted" every time the mount is summoned. They do
+    // nothing on the server (the mount model comes from Mount.db2), so drop the effects.
+    ApplySpellFix({ 1321233 }, [](SpellInfo* spellInfo)
+    {
+        ApplySpellEffectFix(spellInfo, EFFECT_1, [](SpellEffectInfo* effectInfo) { effectInfo->Effect = SPELL_EFFECT_NONE; });
+        ApplySpellEffectFix(spellInfo, EFFECT_2, [](SpellEffectInfo* effectInfo) { effectInfo->Effect = SPELL_EFFECT_NONE; });
+        ApplySpellEffectFix(spellInfo, EFFECT_3, [](SpellEffectInfo* effectInfo) { effectInfo->Effect = SPELL_EFFECT_NONE; });
+    });
 
     // Some spells have no amplitude set
     {
