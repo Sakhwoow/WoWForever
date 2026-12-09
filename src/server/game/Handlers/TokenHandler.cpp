@@ -37,6 +37,7 @@
 #include "RealmList.h"
 #include "ShopBoost.h"
 #include "ShopWallet.h"
+#include "StackLimit.h"
 #include "SpellMgr.h"
 #include "StringConvert.h"
 #include "StringFormat.h"
@@ -84,6 +85,23 @@ void WorldSession::HandleGetLastCatalogFetch(WorldPackets::Null& /*null*/)
 // Classic.Shop.Enabled = 0 answers like the official server (result 2, nothing for sale).
 // Prices are shop points; the client shows fixed point / 10000 in its currency format.
 static constexpr uint64 ShopPriceFixedPoint(uint32 points) { return uint64(points) * 10000; }
+
+static bool IsStackExpansionProduct(ShopProduct const& product)
+{
+    return std::ranges::any_of(product.Actions, [](ShopProductAction const& action) { return action.Action == ShopAction::StackExpansion; });
+}
+
+static uint32 GetStackExpansionPrice(uint32 tier)
+{
+    return tier > StackLimit::MinTier ? tier - StackLimit::MinTier + StackLimit::Step : StackLimit::Step;
+}
+
+static uint32 GetShopProductPrice(ShopProduct const& product, ObjectGuid target)
+{
+    if (IsStackExpansionProduct(product))
+        return GetStackExpansionPrice(StackLimit::GetTier(target.GetCounter()));
+    return product.Price;
+}
 
 namespace
 {
@@ -482,7 +500,16 @@ void WorldSession::SendShopProductList()
             WorldPackets::BattlePay::DisplayInfo display;
             display.FileDataID = shopProduct.IconFileDataID;
             display.Name1 = shopProduct.Name;
+            uint32 shopProductPrice = shopProduct.Price;
+            if (IsStackExpansionProduct(shopProduct) && _player)
+                shopProductPrice = GetStackExpansionPrice(StackLimit::GetTier(_player->GetGUID().GetCounter()));
             display.Name3 = shopProduct.Description;
+            if (IsStackExpansionProduct(shopProduct) && _player)
+            {
+                uint32 tier = StackLimit::GetTier(_player->GetGUID().GetCounter());
+                display.Name3 = Trinity::StringFormat("Сейчас: максимум {} предметов в стопке.\nПосле покупки: {}.\n",
+                    tier, std::min<uint32>(tier + StackLimit::Step, StackLimit::MaxTier)) + shopProduct.Description;
+            }
             // per-product flags win over the global default (used for testing which bit is the square border)
             uint32 const productDisplayFlags = shopProduct.DisplayFlags ? shopProduct.DisplayFlags : displayFlags;
             if (productDisplayFlags)
@@ -490,8 +517,8 @@ void WorldSession::SendShopProductList()
 
             WorldPackets::BattlePay::Product& product = response.Products.emplace_back();
             product.ProductID = shopProduct.ID;
-            product.CurrentPriceFixedPoint = ShopPriceFixedPoint(shopProduct.Price);
-            product.NormalPriceFixedPoint = ShopPriceFixedPoint(std::max(shopProduct.NormalPrice, shopProduct.Price));
+            product.CurrentPriceFixedPoint = ShopPriceFixedPoint(shopProductPrice);
+            product.NormalPriceFixedPoint = ShopPriceFixedPoint(std::max(shopProduct.NormalPrice, shopProductPrice));
             // 0x1/0x2 visible/buyable in one client context, 0x4/0x8 in the other (entry info builder 70291 0x2fb9520)
             product.Flags = 0x1 | 0x2 | 0x4 | 0x8;
             product.Display = display;
@@ -733,6 +760,10 @@ std::string_view CheckShopProduct(ShopProduct const& product, Player const* play
             case ShopAction::Profession:
                 // the store teaches the profession too: no trainer is needed, a character may keep more than two
                 break;
+            case ShopAction::StackExpansion:
+                if (StackLimit::GetTier(player->GetGUID().GetCounter()) >= StackLimit::MaxTier)
+                    return "у персонажа уже максимальный размер стака";
+                break;
             case ShopAction::Level:
                 if (player->GetLevel() >= action.Param1)
                     return "персонаж уже достиг этого уровня";
@@ -788,13 +819,39 @@ void ApplyShopProduct(ShopProduct const& product, Player* player, ObjectGuid tar
             stacks.emplace_back(action.Param1, std::min(left, maxStack));
     }
 
+    // the buyer is in the game and the goods are for this very character: put the items straight into the bags,
+    // whatever does not fit goes by mail as before (offline target or a gift to another character: all by mail)
+    bool fellToMail = false;
+    if (player && player->GetGUID() == target)
+    {
+        std::vector<std::pair<uint32, uint32>> mailStacks;
+        for (auto const& stack : stacks)
+        {
+            ItemPosCountVec dest;
+            if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, stack.first, stack.second) == EQUIP_ERR_OK)
+            {
+                // "of the X" items get a suffix like a drop would
+                if (Item* item = player->StoreNewItem(dest, stack.first, true, GenerateItemRandomBonusListId(stack.first)))
+                {
+                    player->SendNewItem(item, stack.second, true, false);
+                    continue;
+                }
+            }
+            mailStacks.push_back(stack);
+        }
+        fellToMail = !mailStacks.empty();
+        stacks = std::move(mailStacks);
+    }
+
     if (!stacks.empty())
     {
         Player* receiver = ObjectAccessor::FindConnectedPlayer(target);
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         for (std::size_t i = 0; i < stacks.size(); i += MAX_MAIL_ITEMS)
         {
-            MailDraft draft("Покупка в магазине", Trinity::StringFormat("Спасибо за покупку: {}.", product.Name));
+            MailDraft draft("Покупка в магазине", fellToMail
+                ? Trinity::StringFormat("Спасибо за покупку: {}. В сумках не хватило места, остальное во вложении.", product.Name)
+                : Trinity::StringFormat("Спасибо за покупку: {}.", product.Name));
             for (std::size_t j = i; j < std::min(stacks.size(), i + MAX_MAIL_ITEMS); ++j)
             {
                 if (Item* item = Item::CreateItem(stacks[j].first, stacks[j].second, ItemContext::NONE, receiver))
@@ -817,6 +874,21 @@ void ApplyShopProduct(ShopProduct const& product, Player* player, ObjectGuid tar
     {
         switch (action.Action)
         {
+            case ShopAction::StackExpansion:
+            {
+                ObjectGuid::LowType guid = target.GetCounter();
+                uint32 tier = StackLimit::GetTier(guid);
+                uint32 step = action.Param1 > 0 ? uint32(action.Param1) : StackLimit::Step;
+                uint32 newTier = std::min<uint32>(tier + step, StackLimit::MaxTier);
+                if (newTier != tier)
+                {
+                    StackLimit::SetTier(guid, newTier);
+                    if (player && player->GetGUID() == target)
+                        ChatHandler(player->GetSession()).SendSysMessage(Trinity::StringFormat(
+                            "Максимальный размер стака увеличился с {} до {}.", tier, newTier));
+                }
+                break;
+            }
             case ShopAction::Gold:
                 player->ModifyMoney(action.Param1);
                 break;
@@ -912,6 +984,7 @@ void WorldSession::StartShopPurchase(uint32 clientToken, uint32 productId, Objec
     Optional<GoldListing> listing;
     ShopProduct const* product = FindShopProduct(productId, listingProduct, listing);
     uint32 points = GetShopPoints(GetAccountId());
+    uint32 shopPrice = product ? GetShopProductPrice(*product, target) : 0;
     bool const isTransfer = product && std::ranges::any_of(product->Actions, [](ShopProductAction const& action) { return action.Action == ShopAction::RealmTransfer; });
 
     std::string_view error;
@@ -919,7 +992,7 @@ void WorldSession::StartShopPurchase(uint32 clientToken, uint32 productId, Objec
         error = "товар недоступен";
     else if (target.IsEmpty() || !IsLegitCharacterForAccount(target))
         error = "не выбран персонаж";
-    else if (points < product->Price)
+    else if (points < shopPrice)
         error = "недостаточно бонусов";
     else if (listing && listing->SellerAccount == GetAccountId())
         error = "это ваш собственный лот";
@@ -934,7 +1007,7 @@ void WorldSession::StartShopPurchase(uint32 clientToken, uint32 productId, Objec
     {
         TC_LOG_DEBUG("network", "Shop: account {} could not buy product {}: {} (points {})", GetAccountId(), productId, error, points);
         if (_player)
-            ChatHandler(this).SendSysMessage(Trinity::StringFormat("Магазин: {} (у вас {} бонусов, цена — {}).", error, points, product ? product->Price : 0));
+            ChatHandler(this).SendSysMessage(Trinity::StringFormat("Магазин: {} (у вас {} бонусов, цена — {}).", error, points, product ? shopPrice : 0));
         // purchase id 0: the client raises the purchase error; any other id makes it wait for a confirmation ("Connecting to Shop")
         response.PurchaseResult = ShopPurchaseResultError;
         response.PurchaseID = 0;
@@ -975,6 +1048,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
     ShopProduct const* product = FindShopProduct(pending.ProductID, listingProduct, listing);
 
     uint32 points = GetShopPoints(GetAccountId());
+    uint32 shopPrice = product ? GetShopProductPrice(*product, pending.Target) : 0;
     if (!product)
     {
         // removed meanwhile (a Gold Market listing someone else bought): end the purchase with an error
@@ -994,7 +1068,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
     if (confirmPurchaseResponse.ConfirmPurchase)
     {
         // the player can not have changed character (in game -> character select logs out), but recheck what can change meanwhile
-        if (points < product->Price || !IsLegitCharacterForAccount(pending.Target)
+        if (points < shopPrice || !IsLegitCharacterForAccount(pending.Target)
             || !(pending.TransferRealmAddress ? CheckCharacterTransfer(GetAccountId(), pending.Target, pending.TransferRealmAddress) : CheckShopProduct(*product, _player)).empty())
             result = ShopPurchaseResultError;
         // the transfer goes first: if the character can not be written out, nothing is charged
@@ -1018,7 +1092,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
             else
             {
                 // Unified wallet: the charge is a site ledger entry, serialized and idempotent on the site side.
-                ShopWallet::Result debit = ShopWallet::Debit(GetAccountId(), product->Price,
+                ShopWallet::Result debit = ShopWallet::Debit(GetAccountId(), shopPrice,
                     Trinity::StringFormat("Магазин Forever: {}", product->Name),
                     Trinity::StringFormat("shop-purchase-{}", pending.PurchaseID));
 
@@ -1039,7 +1113,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
                 {
                     LoginDatabase.PExecute("INSERT INTO shop_purchase (`PurchaseID`, `AccountID`, `ProductID`, `Price`, `TargetGUID`, `Status`) "
                         "VALUES ({}, {}, {}, {}, {}, 'charged')",
-                        pending.PurchaseID, GetAccountId(), product->ID, product->Price, pending.Target.GetCounter());
+                        pending.PurchaseID, GetAccountId(), product->ID, shopPrice, pending.Target.GetCounter());
 
                     if (listing)
                     {
@@ -1067,7 +1141,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
                     }
 
                     LoginDatabase.PExecute("INSERT INTO shop_purchase_log (AccountID, ProductID, Price, CharacterGUID) VALUES ({}, {}, {}, {})",
-                        GetAccountId(), product->ID, product->Price, pending.Target.GetCounter());
+                        GetAccountId(), product->ID, shopPrice, pending.Target.GetCounter());
                     points = debit.balance;
 
                     try
@@ -1086,7 +1160,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
                         // delivery failed after the charge: refund the points and keep the state for the audit
                         TC_LOG_ERROR("entities.player", "Shop: purchase {} delivery failed, refunding {} points to account {}",
                             pending.PurchaseID, product->Price, GetAccountId());
-                        ShopWallet::Result refund = ShopWallet::Credit(GetAccountId(), product->Price,
+                        ShopWallet::Result refund = ShopWallet::Credit(GetAccountId(), shopPrice,
                             Trinity::StringFormat("Возврат покупки {}", pending.PurchaseID),
                             Trinity::StringFormat("refund-{}", pending.PurchaseID));
                         SetShopPurchaseState(pending.PurchaseID, "refunded");

@@ -656,6 +656,7 @@ enum class ShopAction : uint8
     RealmTransfer = 9,  // character transfer to another realm (work in progress): the product is sent as a character service, so the
                         // Store opens its character / realm window
     BoostToken  = 10,   // Param1 boost type (6 = level 60): a character boost button on the character screen (auth.account_boost_token)
+    StackExpansion = 12, // Param1 step (+10): per-character stack size limit, in game only
     Teleport    = 11,   // Param1 game_tele id: the character is teleported there at once (in game only)
 };
 

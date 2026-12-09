@@ -26,6 +26,7 @@
 #include "CreatureAIFactory.h"
 #include "CriteriaHandler.h"
 #include "DB2Stores.h"
+#include "DB2HotfixGenerator.h"
 #include "DatabaseEnv.h"
 #include "DisableMgr.h"
 #include "GameObject.h"
@@ -837,6 +838,25 @@ uint32 ObjectMgr::GetItemClassicBlock(uint32 entry) const
 
 void ObjectMgr::LoadShop()
 {
+    // Soul Shard (6265) lives only in the client DB2: make it stackable and push the record to clients
+    DB2HotfixGenerator<ItemSparseEntry> itemSparseHotfix(sItemSparseStore);
+    itemSparseHotfix.ApplyHotfix(6265, [](ItemSparseEntry* entry) { entry->Stackable = 500; }, true);
+
+    // Ammo stacks are 1000 (client DB2 default is 200): a client hotfix per projectile item
+    {
+        DB2HotfixGenerator<ItemSparseEntry> itemSparseHotfix(sItemSparseStore);
+        for (auto const& [itemId, itemTemplate] : GetItemTemplateStore())
+        {
+            if (itemTemplate.GetClass() != ITEM_CLASS_PROJECTILE)
+                continue;
+            if (itemTemplate.GetMaxStackSize() >= 1000)
+                continue;
+            if (!sItemSparseStore.LookupEntry(itemId))
+                continue;
+            itemSparseHotfix.ApplyHotfix(itemId, [](ItemSparseEntry* entry) { entry->Stackable = 1000; }, true);
+        }
+    }
+
     uint32 oldMSTime = getMSTime();
 
     _shopGroupStore.clear();
@@ -968,6 +988,10 @@ void ObjectMgr::LoadShop()
                     break;
                 case ShopAction::Teleport:
                     valid = action.Param1 > 0;      // the game_tele row is looked up when the product is bought (game_tele may load after the shop)
+                    break;
+                case ShopAction::StackExpansion:
+                    if (action.Param1 <= 0)
+                        action.Param1 = 10;
                     break;
                 default:
                     valid = false;
