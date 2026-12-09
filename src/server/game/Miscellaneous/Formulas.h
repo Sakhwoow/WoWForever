@@ -222,17 +222,13 @@ namespace Trinity
                 }
 
                 xpMod *= isBattleGround ? sWorld->getRate(RATE_XP_BG_KILL) : sWorld->getRate(RATE_XP_KILL);
-                // if players dealt less than 50% of the damage and were credited anyway (due to CREATURE_FLAG_EXTRA_NO_PLAYER_DAMAGE_REQ), scale XP gained appropriately (linear scaling)
-                if (creature && creature->m_PlayerDamageReq)
-                {
-                    uint64 const maxHealth = creature->GetMaxHealth();
-                    // Forever: the requirement is reset to half of the creature's health, so a creature that was healed back
-                    // above that point (or bad data) makes the multiplier negative; uint32(gain * negative) wrapped to about
-                    // 4.29 billion XP. Such a kill took a level 30-40 character straight to the level cap.
-                    float const damageMultiplier = maxHealth ? 1.0f - 2.0f * creature->m_PlayerDamageReq / maxHealth : 1.0f;
-                    if (damageMultiplier > 0.0f)
-                        xpMod *= damageMultiplier;
-                }
+                // if players dealt less than 50% of the damage and were credited anyway (due to CREATURE_FLAG_EXTRA_NO_PLAYER_DAMAGE_REQ),
+                // scale XP gained appropriately (linear scaling). The requirement is half the health at its last reset; when the
+                // maximum health dropped below that since (a health buff that faded), the share went past 1, xpMod turned negative
+                // and the negative gain became a huge unsigned number, enough to level a character straight to the cap on one kill.
+                // A share of more than all of the damage means the players did none of it.
+                if (creature && creature->m_PlayerDamageReq && creature->GetMaxHealth())
+                    xpMod *= 1.0f - std::min(1.0f, 2.0f * float(creature->m_PlayerDamageReq) / float(creature->GetMaxHealth()));
 
                 // Never let a broken multiplier (negative, NaN, or absurd value from a data/config bug) become billions of XP
                 if (!(xpMod > 0.0f))
