@@ -24,7 +24,10 @@
 #include "PlayerbotMovement.h"
 #include "Api/BotSwim.h"
 #include "Api/PlayerbotAPI.h"
+#if __has_include("Handlers/ShopBoost.h")
 #include "Handlers/ShopBoost.h"
+#define PBV2_HAS_SHOP_BOOST 1   // PvE core only; the Hardcore tree has no in-game boost
+#endif
 #include "ScriptMgr.h"
 #include "Services.h"
 #include "Util/ConfigReader.h"   // Services::Config().refresh() on `.reload config`
@@ -576,6 +579,7 @@ public:
 // Playerbot.World.Enable is the second level: with the module on, it turns only the wandering world bots on or off.
 namespace
 {
+#ifdef PBV2_HAS_SHOP_BOOST
 // The class talent build of a boosted player: the bots' own routine walks the trait tree and can answer Locked (world loop spacing,
 // combat), so it is asked again a few times.
 void ApplyBoostTalents(Player* player, int attempt)
@@ -594,6 +598,7 @@ void BoostClassExtras(Player* player)
     TC_LOG_INFO("entities.player", "Shop: boosted character {} learned {} quest-taught class spells", player->GetName(), quest);
     ApplyBoostTalents(player, 1);
 }
+#endif
 }
 
 void AddSC_playerbot_v2()
@@ -604,7 +609,9 @@ void AddSC_playerbot_v2()
         return;
     }
 
+#ifdef PBV2_HAS_SHOP_BOOST
     ShopBoost::SetPostBoostHook(&BoostClassExtras);
+#endif
     new playerbot_v2_world();
     new playerbot_v2_player();
     new playerbot_v2_unit();
