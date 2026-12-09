@@ -766,6 +766,16 @@ std::string_view CheckShopProduct(ShopProduct const& product, Player const* play
                 if ((ShopService(action.Param1) == ShopService::RaceChange || ShopService(action.Param1) == ShopService::FactionChange) && player->GetLevel() < 10)
                     return "персонаж должен быть 10 уровня";
                 break;
+            case ShopAction::RaceUnlock:
+            {
+                int32 realmId = sConfigMgr->GetIntDefault("Classic.Shop.RealmId", 0);
+                if (realmId <= 0)
+                    return "Доступ к расе не настроен для этого мира";
+                if (QueryResult result = LoginDatabase.PQuery("SELECT 1 FROM account_race_unlock WHERE AccountID = {} AND RealmID = {} AND RaceID = {} LIMIT 1",
+                    player->GetSession()->GetAccountId(), realmId, action.Param1))
+                    return "Эта раса уже открыта для вашего аккаунта";
+                break;
+            }
             case ShopAction::Profession:
                 // the store teaches the profession too: no trainer is needed, a character may keep more than two
                 break;
@@ -807,13 +817,16 @@ static uint32 GetProfessionLearnSpell(uint32 skill)
     }
 }
 
-// items are mailed to target, boost tokens go to the account; everything else is applied to player (in game only, see CheckShopProduct)
-void ApplyShopProduct(ShopProduct const& product, Player* player, ObjectGuid target, uint32 accountId)
+// items are mailed; boost tokens and race unlocks go to the account; other actions are applied to the player in game
+void ApplyShopProduct(ShopProduct const& product, Player* player, ObjectGuid target, uint32 accountId, uint64 purchaseId)
 {
     for (ShopProductAction const& action : product.Actions)
         if (action.Action == ShopAction::BoostToken)
             LoginDatabase.DirectPExecute("INSERT INTO account_boost_token (AccountID, BoostType, Source) VALUES ({}, {}, 'shop product {}')",
                 accountId, action.Param1, product.ID);
+        else if (action.Action == ShopAction::RaceUnlock)
+            LoginDatabase.DirectPExecute("INSERT IGNORE INTO account_race_unlock (AccountID, RealmID, RaceID, ProductID, SourcePurchaseID) VALUES ({}, {}, {}, {}, {})",
+                accountId, sConfigMgr->GetIntDefault("Classic.Shop.RealmId", 0), action.Param1, product.ID, purchaseId);
 
     // items by mail, MAX_MAIL_ITEMS per mail
     std::vector<std::pair<uint32, uint32>> stacks;
@@ -1151,7 +1164,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
 
                     try
                     {
-                        ApplyShopProduct(*product, _player, pending.Target, GetAccountId());
+                        ApplyShopProduct(*product, _player, pending.Target, GetAccountId(), pending.PurchaseID);
                         SetShopPurchaseState(pending.PurchaseID, "delivered");
                         if (std::ranges::any_of(product->Actions, [](ShopProductAction const& action) { return action.Action == ShopAction::BoostToken; }))
                             SendShopDistributionList();     // the new boost button on the character screen

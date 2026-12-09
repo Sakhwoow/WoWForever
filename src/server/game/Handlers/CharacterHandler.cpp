@@ -978,6 +978,23 @@ void WorldSession::HandleCharCreateOpcode(WorldPackets::Character::CreateCharact
         return;
     }
 
+    // Forever Skyborne races (95/96) require an account unlock purchased for this realm.
+    if (charCreate.CreateInfo->Race == 95 || charCreate.CreateInfo->Race == 96)
+    {
+        int32 realmId = sConfigMgr->GetIntDefault("Classic.Shop.RealmId", 0);
+        QueryResult raceUnlock;
+        if (realmId > 0)
+            raceUnlock = LoginDatabase.PQuery("SELECT 1 FROM account_race_unlock WHERE AccountID = {} AND RealmID = {} AND RaceID = {} LIMIT 1",
+                GetAccountId(), realmId, charCreate.CreateInfo->Race);
+        if (!raceUnlock)
+        {
+            TC_LOG_INFO("entities.player.cheat", "Account {} tried to create locked Skyborne race {} on realm {}",
+                GetAccountId(), charCreate.CreateInfo->Race, realmId);
+            SendCharCreate(CHAR_CREATE_ALLIED_RACE_ACHIEVEMENT);
+            return;
+        }
+    }
+
     //if (raceExpansionRequirement->AchievementId && !)
     //{
     //    TC_LOG_ERROR("entities.player.cheat", "Expansion {} account:[{}] tried to Create character without achievement {} race ({})",

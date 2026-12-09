@@ -989,6 +989,9 @@ void ObjectMgr::LoadShop()
                     if (action.Param1 <= 0)
                         action.Param1 = 10;
                     break;
+                case ShopAction::RaceUnlock:
+                    valid = action.Param1 == 95 || action.Param1 == 96;
+                    break;
                 default:
                     valid = false;
                     break;

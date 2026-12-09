@@ -657,6 +657,7 @@ enum class ShopAction : uint8
                         // Store opens its character / realm window
     BoostToken  = 10,   // Param1 boost type (6 = level 60): a character boost button on the character screen (auth.account_boost_token)
     StackExpansion = 12, // Param1 step (+10): per-character stack size limit, in game only
+    RaceUnlock  = 11,   // Param1 race id (95/96): account-wide race access for one realm (auth.account_race_unlock)
 };
 
 enum class ShopService : int32
