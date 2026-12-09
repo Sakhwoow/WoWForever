@@ -993,6 +993,8 @@ void ObjectMgr::LoadShop()
                     if (action.Param1 <= 0)
                         action.Param1 = 10;
                     break;
+                case ShopAction::XpRate:
+                    break;
                 default:
                     valid = false;
                     break;
