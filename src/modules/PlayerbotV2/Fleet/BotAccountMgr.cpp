@@ -218,9 +218,23 @@ uint32 BotAccountMgr::next_pseudo_idx_locked() const
     // We don't store pseudo_idx in the cache (only account_id), so query
     // the table for max(pseudo_account_idx) + 1. Cheap one-shot.
     auto r = CharacterDatabase.Query("SELECT COALESCE(MAX(pseudo_account_idx), 0) + 1 FROM playerbot_v2_account");
-    if (!r) return 1;
-    Field* f = r->Fetch();
-    return f[0].GetUInt32();
+    uint32 next = 1;
+    if (r)
+    {
+        Field* f = r->Fetch();
+        next = f[0].GetUInt32();
+    }
+    // The auth database is shared by every realm, while the pool table above is per realm: a second realm (Hardcore next to PvE)
+    // starts at 1 and every "PBV2_000N" it tries is taken by the first one's pool, so all retries fail ("pool starvation").
+    // Count past the highest PBV2_NNNN that already exists in auth.
+    auto a = LoginDatabase.Query("SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(SUBSTRING(email, 6), '@', 1) AS UNSIGNED)), 0) + 1 "
+                                 "FROM battlenet_accounts WHERE email LIKE 'PBV2_%@playerbot-v2.local'");
+    if (a)
+    {
+        Field* f = a->Fetch();
+        next = std::max(next, f[0].GetUInt32());
+    }
+    return next;
 }
 
 uint32 BotAccountMgr::create_pool_account_locked()
