@@ -773,6 +773,10 @@ std::string_view CheckShopProduct(ShopProduct const& product, Player const* play
                 if (StackLimit::GetTier(player->GetGUID().GetCounter()) >= StackLimit::MaxTier)
                     return "у персонажа уже максимальный размер стака";
                 break;
+            case ShopAction::XpRate:
+                if (LoginDatabase.PQuery("SELECT 1 FROM account_xp_rate_unlock WHERE AccountID = {}", player->GetSession()->GetAccountId()))
+                    return "рейтинг опыта уже куплен на этом аккаунте";
+                break;
             case ShopAction::Level:
                 if (player->GetLevel() >= action.Param1)
                     return "персонаж уже достиг этого уровня";
@@ -900,6 +904,10 @@ void ApplyShopProduct(ShopProduct const& product, Player* player, ObjectGuid tar
             }
             case ShopAction::Gold:
                 player->ModifyMoney(action.Param1);
+                break;
+            case ShopAction::XpRate:
+                LoginDatabase.DirectPExecute("INSERT IGNORE INTO account_xp_rate_unlock (AccountID, Source) VALUES ({}, 'shop product {}')", accountId, product.ID);
+                ChatHandler(player->GetSession()).SendSysMessage("Рейтинг опыта открыт для всех персонажей аккаунта. Выбрать: .xp rate <число от 0.5 до 5>, сбросить: .xp rate default.");
                 break;
             case ShopAction::Spell:
                 player->LearnSpell(action.Param1, false);

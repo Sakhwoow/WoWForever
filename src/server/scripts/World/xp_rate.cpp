@@ -15,12 +15,15 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Personal experience rate: every player of the Normal (PvE) realm may pick x1..x5 with ".xp rate <number>"
-// (".xp rate" shows the current one, ".xp rate default" goes back to x1). The multiplier applies to all experience
-// the player earns (kills, quests, exploration) through the OnGiveXP hook and is kept in `character_xp_rate`
-// (characters database), so it survives relogs and restarts. Hardcore realms (Classic.Hardcore = 1) ignore it.
+// Personal experience rate, a paid feature of the account: without the shop product every character earns the normal x1.
+// The product (shop action 13 "XpRate", row in auth.account_xp_rate_unlock, valid for the whole account on every realm, for good)
+// opens ".xp rate <number>" with any number from XpRateCommand.Min (0.5) to XpRateCommand.Max (5), also fractional, e.g. ".xp rate 2.5"
+// (".xp rate" shows the current one, ".xp rate default" goes back to x1 and is always allowed). The multiplier applies to all experience
+// the player earns (kills, quests, exploration) through the OnGiveXP hook and is kept per character in `character_xp_rate`
+// (characters database, hundredths: 250 = x2.5), so it survives relogs and restarts. A rate saved for an account that has no unlock
+// is ignored. Hardcore realms (Classic.Hardcore = 1) ignore the command unless XpRateCommand.AllowHardcore = 1 (test only).
 //
-// worldserver.conf: XpRateCommand.Enable (1), XpRateCommand.Min (1), XpRateCommand.Max (5).
+// worldserver.conf: XpRateCommand.Enable (1), XpRateCommand.Min (0.5), XpRateCommand.Max (5), XpRateCommand.AllowHardcore (0).
 
 #include "Chat.h"
 #include "ChatCommand.h"
@@ -29,40 +32,62 @@
 #include "Player.h"
 #include "RBAC.h"
 #include "ScriptMgr.h"
-#include "StringConvert.h"
 #include "StringFormat.h"
 #include "WorldSession.h"
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
 using namespace Trinity::ChatCommands;
 
 namespace
 {
+    constexpr uint32 BaseRate = 100;                    // x1 in hundredths
+
     std::mutex RatesLock;
-    std::unordered_map<uint64, uint32> PersonalRates;   // character guid -> chosen rate, only players with a rate above 1
+    std::unordered_map<uint64, uint32> PersonalRates;   // character guid -> chosen rate in hundredths, only players with a rate other than x1
 
     bool Enabled()
     {
-        return sConfigMgr->GetBoolDefault("XpRateCommand.Enable", true) && !sConfigMgr->GetBoolDefault("Classic.Hardcore", false);
+        if (!sConfigMgr->GetBoolDefault("XpRateCommand.Enable", true))
+            return false;
+        return sConfigMgr->GetBoolDefault("XpRateCommand.AllowHardcore", false) || !sConfigMgr->GetBoolDefault("Classic.Hardcore", false);
     }
 
     uint32 MinRate()
     {
-        return std::max<int32>(1, sConfigMgr->GetIntDefault("XpRateCommand.Min", 1));
+        return uint32(std::clamp(std::lround(sConfigMgr->GetFloatDefault("XpRateCommand.Min", 0.5f) * 100.0f), 1L, 10000L));
     }
 
     uint32 MaxRate()
     {
-        return std::max<uint32>(MinRate(), uint32(std::max<int32>(1, sConfigMgr->GetIntDefault("XpRateCommand.Max", 5))));
+        return std::max(MinRate(), uint32(std::clamp(std::lround(sConfigMgr->GetFloatDefault("XpRateCommand.Max", 5.0f) * 100.0f), 1L, 10000L)));
+    }
+
+    std::string FormatRate(uint32 rate)
+    {
+        uint32 const whole = rate / 100;
+        uint32 const frac = rate % 100;
+        if (!frac)
+            return Trinity::StringFormat("{}", whole);
+        if (!(frac % 10))
+            return Trinity::StringFormat("{}.{}", whole, frac / 10);
+        return Trinity::StringFormat("{}.{:02}", whole, frac);
+    }
+
+    bool HasUnlock(uint32 accountId)
+    {
+        return bool(LoginDatabase.PQuery("SELECT 1 FROM account_xp_rate_unlock WHERE AccountID = {}", accountId));
     }
 
     uint32 GetRate(uint64 guid)
     {
         std::lock_guard<std::mutex> guard(RatesLock);
         auto itr = PersonalRates.find(guid);
-        return itr != PersonalRates.end() ? itr->second : 1;
+        return itr != PersonalRates.end() ? itr->second : BaseRate;
     }
 
     void SetRate(Player* player, uint32 rate)
@@ -70,16 +95,35 @@ namespace
         uint64 const guid = player->GetGUID().GetCounter();
         {
             std::lock_guard<std::mutex> guard(RatesLock);
-            if (rate <= 1)
+            if (rate == BaseRate)
                 PersonalRates.erase(guid);
             else
                 PersonalRates[guid] = rate;
         }
 
-        if (rate <= 1)
+        if (rate == BaseRate)
             CharacterDatabase.PExecute("DELETE FROM character_xp_rate WHERE guid = {}", guid);
         else
             CharacterDatabase.PExecute("REPLACE INTO character_xp_rate (guid, rate) VALUES ({}, {})", guid, rate);
+    }
+
+    // "2.5", "2,5", "3" -> hundredths; false for anything else
+    bool ParseRate(std::string text, uint32& rate)
+    {
+        std::replace(text.begin(), text.end(), ',', '.');
+        if (text.empty() || text.size() > 8)
+            return false;
+        for (char c : text)
+            if (!(c >= '0' && c <= '9') && c != '.')
+                return false;
+
+        char* end = nullptr;
+        double const value = std::strtod(text.c_str(), &end);
+        if (end != text.c_str() + text.size() || !std::isfinite(value) || value <= 0.0 || value > 100.0)
+            return false;
+
+        rate = uint32(std::lround(value * 100.0));
+        return true;
     }
 }
 
@@ -98,10 +142,13 @@ public:
         if (!result)
             return;
 
-        // the allowed range may have been changed by the administrator since the rate was chosen
-        uint32 const rate = std::clamp<uint32>((*result)[0].GetUInt8(), MinRate(), MaxRate());
+        // only an account with the shop product has a personal rate; the allowed range may have been changed since the rate was chosen
+        if (!HasUnlock(player->GetSession()->GetAccountId()))
+            return;
+
+        uint32 const rate = std::clamp<uint32>((*result)[0].GetUInt16(), MinRate(), MaxRate());
         std::lock_guard<std::mutex> guard(RatesLock);
-        if (rate > 1)
+        if (rate != BaseRate)
             PersonalRates[guid] = rate;
         else
             PersonalRates.erase(guid);
@@ -121,8 +168,8 @@ public:
     void OnGiveXP(Player* player, uint32& amount, Unit* /*victim*/) override
     {
         uint32 const rate = GetRate(player->GetGUID().GetCounter());
-        if (rate > 1)
-            amount *= rate;
+        if (rate != BaseRate)
+            amount = uint32((uint64(amount) * rate + BaseRate / 2) / BaseRate);
     }
 };
 
@@ -135,7 +182,7 @@ public:
     {
         static ChatCommandTable commandTable =
         {
-            // every player, like .commands
+            // every player, like .commands; what the command does is decided by the account's shop product
             { "xp rate", HandleXpRateCommand, rbac::RBAC_PERM_COMMAND_COMMANDS, Console::No },
         };
         return commandTable;
@@ -160,29 +207,37 @@ public:
         while (!arg.empty() && arg.back() == ' ')
             arg.remove_suffix(1);
 
-        if (arg.empty())
-        {
-            chat.SendSysMessage(Trinity::StringFormat("Ваш рейт опыта: x{}. Выбрать: .xp rate <число от {} до {}>, сбросить: .xp rate default.",
-                GetRate(player->GetGUID().GetCounter()), minRate, maxRate));
-            return true;
-        }
+        uint64 const guid = player->GetGUID().GetCounter();
 
         if (arg == "default" || arg == "0")
         {
-            SetRate(player, 1);
+            SetRate(player, BaseRate);
             chat.SendSysMessage("Рейт опыта сброшен: x1.");
             return true;
         }
 
-        Optional<uint32> const requested = Trinity::StringTo<uint32>(arg);
-        if (!requested || *requested < minRate || *requested > maxRate)
+        if (!HasUnlock(handler->GetSession()->GetAccountId()))
         {
-            chat.SendSysMessage(Trinity::StringFormat("Рейт опыта должен быть числом от {} до {}.", minRate, maxRate));
+            chat.SendSysMessage("Ваш рейт опыта: x1. Выбор рейтинга опыта от x0.5 до x5 открывается товаром в магазине.");
             return true;
         }
 
-        SetRate(player, *requested);
-        chat.SendSysMessage(Trinity::StringFormat("Рейт опыта установлен: x{}. Он действует на убийства, задания и исследование.", *requested));
+        if (arg.empty())
+        {
+            chat.SendSysMessage(Trinity::StringFormat("Ваш рейт опыта: x{}. Выбрать: .xp rate <число от {} до {}>, сбросить: .xp rate default.",
+                FormatRate(GetRate(guid)), FormatRate(minRate), FormatRate(maxRate)));
+            return true;
+        }
+
+        uint32 requested = 0;
+        if (!ParseRate(std::string(arg), requested) || requested < minRate || requested > maxRate)
+        {
+            chat.SendSysMessage(Trinity::StringFormat("Рейт опыта должен быть числом от {} до {}.", FormatRate(minRate), FormatRate(maxRate)));
+            return true;
+        }
+
+        SetRate(player, requested);
+        chat.SendSysMessage(Trinity::StringFormat("Рейт опыта установлен: x{}. Он действует на убийства, задания и исследование.", FormatRate(requested)));
         return true;
     }
 };

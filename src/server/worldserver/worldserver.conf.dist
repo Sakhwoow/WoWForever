@@ -5218,21 +5218,29 @@ Recap.Announce = 3
 Classic.GuildFinder = 0
 
 #    XpRateCommand.Enable
-#        Description: Players of the realm may choose a personal experience multiplier with ".xp rate <number>"
-#                     (kills, quests and exploration; ".xp rate default" goes back to x1). Ignored on Hardcore realms
-#                     (Classic.Hardcore = 1).
+#        Description: Accounts with the shop product (shop action 13, auth.account_xp_rate_unlock) may choose a personal
+#                     experience multiplier with ".xp rate <number>" (kills, quests and exploration; ".xp rate default" goes
+#                     back to x1). Everyone else keeps x1. Ignored on Hardcore realms (Classic.Hardcore = 1) unless
+#                     XpRateCommand.AllowHardcore = 1.
 #        Default:     1 - (Enabled)
 #                     0 - (Disabled)
 
 XpRateCommand.Enable = 1
 
+#    XpRateCommand.AllowHardcore
+#        Description: Let the command work on a Hardcore realm too (test only).
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+XpRateCommand.AllowHardcore = 0
+
 #    XpRateCommand.Min
 #    XpRateCommand.Max
-#        Description: Lowest and highest rate a player may choose with ".xp rate".
-#        Default:     1 - (Min)
-#                     5 - (Max)
+#        Description: Lowest and highest rate a player with the unlock may choose with ".xp rate" (fractions allowed).
+#        Default:     0.5 - (Min)
+#                     5   - (Max)
 
-XpRateCommand.Min = 1
+XpRateCommand.Min = 0.5
 XpRateCommand.Max = 5
 
 ###################################################################################################

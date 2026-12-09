@@ -657,6 +657,7 @@ enum class ShopAction : uint8
                         // Store opens its character / realm window
     BoostToken  = 10,   // Param1 boost type (6 = level 60): a character boost button on the character screen (auth.account_boost_token)
     StackExpansion = 12, // Param1 step (+10): per-character stack size limit, in game only
+    XpRate      = 13,   // unlocks the personal experience rate ".xp rate 0.5..5" for the whole account for good (auth.account_xp_rate_unlock), in game only
 };
 
 enum class ShopService : int32
