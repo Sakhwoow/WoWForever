@@ -857,7 +857,7 @@ void Player::HandleDrowning(uint32 time_diff)
             m_MirrorTimer[FIRE_TIMER] -= time_diff;
             if (m_MirrorTimer[FIRE_TIMER] < 0)
             {
-                m_MirrorTimer[FIRE_TIMER] += 1 * IN_MILLISECONDS;
+                m_MirrorTimer[FIRE_TIMER] += 2 * IN_MILLISECONDS;
                 // Calculate and deal damage
                 uint32 damage = getEnvironmentalDamage(DAMAGE_LAVA);
                 if (m_MirrorTimerFlags & UNDERWATER_INLAVA)
@@ -991,7 +991,11 @@ void Player::Update(uint32 p_time)
         if (p_time >= m_petResummonDelay)
         {
             m_petResummonDelay = 0;
-            ResummonPetTemporaryUnSummonedIfAny();
+            // Logged in during a flight path: the pet waits for the landing, as when the flight starts (StartTaxiMovement).
+            if (IsInFlight())
+                ParkPetForTravel();
+            else
+                ResummonPetTemporaryUnSummonedIfAny();
         }
         else
             m_petResummonDelay -= p_time;
@@ -25346,6 +25350,10 @@ void Player::StartTaxiMovement(uint32 mountDisplayId, uint32 path, uint32 pathNo
 {
     // remove fake death
     RemoveAurasWithInterruptFlags(SpellAuraInterruptFlags::Interacting);
+
+    // Classic 1.60: the pet is put away for the flight and comes back on landing (Dismount, or UpdateParkedPet on the ground). Left out, a
+    // warlock demon or hunter pet ran after the flight until it fell out of sight (player report, 10 Dec).
+    ParkPetForTravel();
 
     if (mountDisplayId)
         Mount(mountDisplayId);
