@@ -4874,6 +4874,15 @@ void GameObject::CreateModel()
             case GAMEOBJECT_TYPE_DOOR:
                 m_model->DisableLosBlocking(GetGOInfo()->door.NotLOSBlocking);
                 break;
+            case GAMEOBJECT_TYPE_SPELL_FOCUS:
+                // WoW Forever: displays 327 and 2770 are the client's invisible marker models (the same small box, used by hidden
+                // spell foci, traps and triggers). A player cannot see such a spell focus and stands inside it to cast, so its box
+                // must not block line of sight. On dev the Mor Grayhoof and Isalien brazier spells (27184, 27190), cast from inside
+                // the 181046/181052 and 181047/181094 markers, failed line of sight to their trigger only through these boxes
+                // ("objects only" LOS no, map LOS yes), so the boss never came. Visible spell foci (anvils, forges, ...) still block.
+                if (GetGOInfo()->displayId == 327 || GetGOInfo()->displayId == 2770)
+                    m_model->DisableLosBlocking(true);
+                break;
             case GAMEOBJECT_TYPE_DESTRUCTIBLE_BUILDING:
             case GAMEOBJECT_TYPE_TRAPDOOR:
             case GAMEOBJECT_TYPE_PHASEABLE_MO:

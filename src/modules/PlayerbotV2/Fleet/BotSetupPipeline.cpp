@@ -707,8 +707,10 @@ bool BotSetupPipeline::DoLearnProfessions(Player* bot)
     // ranks: Cooking 2550, Fishing 7732.
     grant_skill(/*Cooking*/  185, 2550);
     // Basic Campfire comes with Cooking; the campfire show (idle:campfire) needs it, and a bot that got the skill by SetSkill alone may not have it.
-    if (!bot->HasSpell(818) && sSpellMgr->GetSpellInfo(818, DIFFICULTY_NONE))
-        bot->LearnSpell(818, /*dependent=*/false);
+    // Live Forever players light the camping Basic Campfire (1307227, from the Cooking trainer); 818 is the old one.
+    for (uint32 const campfire : { 1307227u, 818u })
+        if (!bot->HasSpell(campfire) && sSpellMgr->GetSpellInfo(campfire, DIFFICULTY_NONE))
+            bot->LearnSpell(campfire, /*dependent=*/false);
     grant_skill(/*Fishing*/  356, 7732);
     grant_tool(6256);                               // Fishing Pole
     grant_recipe(8604);                             // Herb Baked Egg
