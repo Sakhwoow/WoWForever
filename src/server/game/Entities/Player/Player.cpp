@@ -7132,21 +7132,19 @@ void Player::CheckAreaExplore()
         return;
     }
 
-    // Forever: a negative AreaBit makes the shift below undefined, and an AreaBit outside the client's explored-zone
-    // bit field (the new Classic 1.60 zones carry values like 12221 or 13180) used to extend the field and grant XP for
-    // a location the client cannot store. Skip such AreaTable rows instead of touching the bit field at all.
-    if (areaEntry->AreaBit < 0
-        || uint32(areaEntry->AreaBit) / PLAYER_EXPLORED_ZONES_BITS >= m_activePlayerData->BitVectors->Values[PLAYER_DATA_FLAG_EXPLORED_ZONES_INDEX].Values.size())
-    {
-        TC_LOG_DEBUG("entities.player", "Player '{}' ({}) discovered area {} with AreaBit {} outside the explored-zone field, ignored",
-            GetName(), GetGUID().ToString(), areaId, int32(areaEntry->AreaBit));
+    // An area without an exploration bit (AreaBit -1, possible through a hotfix) cannot be discovered, as in IsExploredArea and
+    // .explore. A bit past the end only grows the explored-zones field (a dynamic field, see AddExploredZones); the stores'
+    // index asserts AreaBit / 64 < PLAYER_EXPLORED_ZONES_SIZE (240) at start-up, the newest Forever areas reach 13340 / 64 = 208.
+    // Forever: the field is empty for a new character and only grows on write, so it must never be compared with its current size
+    // before the write (that blocked every discovery of every character created since 24.11.2026).
+    if (areaEntry->AreaBit < 0)
         return;
-    }
 
     uint32 offset = uint32(areaEntry->AreaBit) / PLAYER_EXPLORED_ZONES_BITS;
     uint64 val = UI64LIT(1) << (uint32(areaEntry->AreaBit) % PLAYER_EXPLORED_ZONES_BITS);
 
-    if (!(m_activePlayerData->BitVectors->Values[PLAYER_DATA_FLAG_EXPLORED_ZONES_INDEX].Values[offset] & val))
+    if (offset >= m_activePlayerData->BitVectors->Values[PLAYER_DATA_FLAG_EXPLORED_ZONES_INDEX].Values.size()
+        || !(m_activePlayerData->BitVectors->Values[PLAYER_DATA_FLAG_EXPLORED_ZONES_INDEX].Values[offset] & val))
     {
         AddExploredZones(offset, val);
 
