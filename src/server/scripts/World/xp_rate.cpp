@@ -15,9 +15,11 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
-// Personal experience rate, a paid feature of the account: without the shop product every character earns the normal x1.
-// The product (shop action 13 "XpRate", row in auth.account_xp_rate_unlock, valid for the whole account on every realm, for good)
-// opens ".xp rate <number>" with any number from XpRateCommand.Min (0.5) to XpRateCommand.Max (5), also fractional, e.g. ".xp rate 2.5"
+// Personal experience rate, a feature of the account: without the unlock every character earns the normal x1. The unlock is a row in
+// auth.account_xp_rate_unlock, valid for the whole account on every realm, for good, and is obtained in one of two ways: for free, when any
+// character of the account reaches the maximum level (also by the boost service, Source 'maxlevel'), or with the shop product (action 13
+// "XpRate"). Without it ".xp rate <number>" answers that the max level or the product is needed.
+// The unlock opens ".xp rate <number>" with any number from XpRateCommand.Min (0.5) to XpRateCommand.Max (5), also fractional, e.g. ".xp rate 2.5"
 // (".xp rate" shows the current one, ".xp rate default" goes back to x1 and is always allowed). The multiplier applies to all experience
 // the player earns (kills, quests, exploration) through the OnGiveXP hook and is kept per character in `character_xp_rate`
 // (characters database, hundredths: 250 = x2.5), so it survives relogs and restarts. A rate saved for an account that has no unlock
@@ -83,6 +85,16 @@ namespace
         return bool(LoginDatabase.PQuery("SELECT 1 FROM account_xp_rate_unlock WHERE AccountID = {}", accountId));
     }
 
+    // a character at the maximum level (reached or boosted) opens the personal rate for the whole account for good
+    void GrantMaxLevelUnlock(Player* player)
+    {
+        if (!player->IsMaxLevel())
+            return;
+
+        LoginDatabase.PExecute("INSERT IGNORE INTO account_xp_rate_unlock (AccountID, Source) VALUES ({}, 'maxlevel')",
+            player->GetSession()->GetAccountId());
+    }
+
     uint32 GetRate(uint64 guid)
     {
         std::lock_guard<std::mutex> guard(RatesLock);
@@ -137,12 +149,15 @@ public:
         if (!Enabled())
             return;
 
+        // also catches characters that were already at the maximum level before this rule and boosted ones
+        GrantMaxLevelUnlock(player);
+
         uint64 const guid = player->GetGUID().GetCounter();
         QueryResult result = CharacterDatabase.PQuery("SELECT rate FROM character_xp_rate WHERE guid = {}", guid);
         if (!result)
             return;
 
-        // only an account with the shop product has a personal rate; the allowed range may have been changed since the rate was chosen
+        // only an account with the unlock has a personal rate; the allowed range may have been changed since the rate was chosen
         if (!HasUnlock(player->GetSession()->GetAccountId()))
             return;
 
@@ -152,6 +167,12 @@ public:
             PersonalRates[guid] = rate;
         else
             PersonalRates.erase(guid);
+    }
+
+    void OnLevelChanged(Player* player, uint8 /*oldLevel*/) override
+    {
+        if (Enabled())
+            GrantMaxLevelUnlock(player);
     }
 
     void OnLogout(Player* player) override
@@ -218,7 +239,7 @@ public:
 
         if (!HasUnlock(handler->GetSession()->GetAccountId()))
         {
-            chat.SendSysMessage("Ваш рейт опыта: x1. Выбор рейтинга опыта от x0.5 до x5 открывается товаром в магазине.");
+            chat.SendSysMessage("Ваш рейт опыта: x1. Чтобы выбирать рейтинг опыта от x0.5 до x5, достигните максимального уровня на любом персонаже аккаунта или приобретите товар в магазине.");
             return true;
         }
 
