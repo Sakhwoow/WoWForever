@@ -766,7 +766,7 @@ std::string_view CheckShopProduct(ShopProduct const& product, Player const* play
                 break;
             case ShopAction::XpRate:
                 if (LoginDatabase.PQuery("SELECT 1 FROM account_xp_rate_unlock WHERE AccountID = {}", player->GetSession()->GetAccountId()))
-                    return "рейтинг опыта уже куплен на этом аккаунте";
+                    return "рейтинг опыта уже доступен на этом аккаунте";
                 break;
             case ShopAction::Level:
                 if (player->GetLevel() >= action.Param1)
