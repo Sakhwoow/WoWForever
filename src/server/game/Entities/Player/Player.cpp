@@ -2512,6 +2512,12 @@ void Player::GiveLevel(uint8 level)
 
     UpdateClassicLegacyUnlock();
 
+    // Realm-first records (launcher tab "First on the server"): remember who reached the maximum level and when.
+    // Only the fact is stored here. The site decides who is eligible (bots, GM accounts, jumps such as boosts are filtered by old_level).
+    if (level > oldLevel && IsMaxLevel())
+        CharacterDatabase.PExecute("INSERT IGNORE INTO character_first_max_level (guid, account, race, class, gender, old_level, level, reached_at, played_total) VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {})",
+            GetGUID().GetCounter(), GetSession()->GetAccountId(), uint32(GetRace()), uint32(GetClass()), uint32(GetNativeGender()), uint32(oldLevel), uint32(level), uint64(GameTime::GetGameTime()), GetTotalPlayedTime());
+
     sScriptMgr->OnPlayerLevelChanged(this, oldLevel);
 
     BattlenetPresence::OnCharacterChanged(this);
