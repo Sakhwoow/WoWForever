@@ -9880,6 +9880,13 @@ public:
         }
         Player* me = sess->GetPlayer();
         namespace SC = Playerbot::SelfControl;
+        // Playerbot.Self.Enable = 0: players may not play their own character as a bot (a GM may; `self off` always works).
+        if (!Playerbot::Services::Config().self_enable() && sess->GetSecurity() < SEC_GAMEMASTER &&
+            SC::Parse(arg).verb != SC::Verb::Off)
+        {
+            handler->SendSysMessage("Self-bot is turned off on this server. / Самобот на этом сервере отключён.");
+            return false;
+        }
         // The words are parsed by SelfControl::Parse (pure, tested); on, off and the feature changes go through the controller the
         // add-on's SELF message uses too (Session/SelfBotController.h). Every reply that shows the state ends with the status line
         // (key=value), so a script or a later add-on can read it.

@@ -376,6 +376,9 @@ public:
     // Session/AddonRemote.cpp). Scope bits (Api/RemoteInventoryRules.h): 1 = companions, 2 = alts of the same account, 3 = both.
     bool  remote_enable() const { return remote_enable_; }
     uint8 remote_scope()  const { return remote_scope_; }
+    // Playerbot.Self.Enable: a player may play his own character as a bot (`.playerbot self`, the add-on's SELF message). 0 = refused
+    // for players; a GM keeps it, and `self off` is always allowed so nobody stays attached after a reload.
+    bool  self_enable() const { return self_enable_; }
     // Camp supply (phase 6): defaults when the panel sends none.
     uint8  remote_supply_reserve()     const { return remote_supply_reserve_; }
     uint64 remote_supply_max_copper()  const { return remote_supply_max_copper_; }
@@ -754,6 +757,7 @@ private:
     bool   gear_raid_enchants_       = true;
     bool   bhv_accept_owner_trade_   = true;
     bool   remote_enable_            = true;
+    bool   self_enable_              = true;
     uint8  remote_scope_             = 3;
     uint8  remote_supply_reserve_    = 3;
     uint64 remote_supply_max_copper_ = 0;

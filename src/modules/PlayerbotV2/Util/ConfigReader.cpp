@@ -237,6 +237,7 @@ void ConfigReader::apply_from_loaded_config()
     gear_raid_enchants_       = c.GetBoolDefault("Playerbot.Gear.RaidEnchants", true, true);
     bhv_accept_owner_trade_   = c.GetBoolDefault("Playerbot.Behavior.AcceptOwnerTrade", true, true);
     remote_enable_            = c.GetBoolDefault("Playerbot.Remote.Enable", true, true);
+    self_enable_              = c.GetBoolDefault("Playerbot.Self.Enable", true, true);
     remote_scope_             = uint8(std::clamp<int32>(c.GetIntDefault("Playerbot.Remote.Scope", 3, true), 0, 3));
     remote_supply_reserve_    = uint8(std::clamp<int32>(c.GetIntDefault("Playerbot.Remote.Supply.Reserve", 3, true), 1, 3));
     remote_supply_max_copper_ = uint64(std::max<int64>(c.GetInt64Default("Playerbot.Remote.Supply.MaxCopper", 0, true), 0));

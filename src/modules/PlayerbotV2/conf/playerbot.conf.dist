@@ -1010,6 +1010,11 @@ Playerbot.Behavior.AcceptOwnerTrade = 1
 #   Playerbot.Remote.Scope    which bots it covers: 1 = companions (bots made for you), 2 = your own characters of the same
 #                             account logged in as bots (alts), 3 = both.
 Playerbot.Remote.Enable = 1
+
+#   Playerbot.Self.Enable     1 = a player may play his own character as a bot (`.playerbot self ...`, the add-on's SELF message).
+#                             0 = refused for players with a message; a GM keeps it, and `self off` / `self status` always work.
+#                             Companions and the Creator are not affected (they are not the player's own character).
+Playerbot.Self.Enable = 1
 Playerbot.Remote.Scope = 3
 
 #   Playerbot.Remote.Supply.Reserve      camp supply: how many times the need the bots carry (1, 2 or 3; the panel can send its

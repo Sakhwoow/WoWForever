@@ -1212,6 +1212,13 @@ void HandleSelfToggle(uint32 client_seq, WorldSession* sess,
     for (char& c : mode)
         if (c >= 'A' && c <= 'Z') c = char(c + 32);
 
+    // Playerbot.Self.Enable = 0: players may not play their own character as a bot (a GM may; off and status always work).
+    if (!Services::Config().self_enable() && sess->GetSecurity() < SEC_GAMEMASTER && mode != "off" && mode != "status")
+    {
+        PushEvent(sess, "warn", "0", "self_failed", "self bot is turned off on this server");
+        return;
+    }
+
     // Self bot features (SelfControl.h), as `.playerbot self set/only`: SELF|set|<mask> stores the player's choice (a decimal
     // SelfControl mask) and hands it to the running bot logic; SELF|on|<mask> does the same before attaching. On, off and the
     // feature change go through the controller `.playerbot self` uses too (Session/SelfBotController.h). The add-on's toggle
