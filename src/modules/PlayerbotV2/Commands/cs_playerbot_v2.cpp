@@ -9885,6 +9885,7 @@ public:
             SC::Parse(arg).verb != SC::Verb::Off)
         {
             handler->SendSysMessage("Self-bot is turned off on this server. / Самобот на этом сервере отключён.");
+            handler->SetSentErrorMessage(true);   // else the core adds "USAGE ... no detailed usage information"
             return false;
         }
         // The words are parsed by SelfControl::Parse (pure, tested); on, off and the feature changes go through the controller the
