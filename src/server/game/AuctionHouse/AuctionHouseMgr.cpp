@@ -1718,7 +1718,11 @@ bool AuctionHouseObject::BuyCommodity(CharacterDatabaseTransaction trans, Player
 
             if (auctionItem->GetCount() > remainingQuantity)
             {
-                Item* clonedItem = auctionItem->CloneItem(remainingQuantity, player);
+                // Do not pass the buyer: CreateItem would cap the count at the buyer's personal stack limit (StackLimit, 20 without the shop
+                // expansion) while the lot is reduced and the price charged for the whole quantity, so buying 100 of a 122 lot paid for 100,
+                // took 100 from the lot and mailed 20 (Discord/launcher chat 2026-12-19). The mail may hold more than the stack limit, taking
+                // it splits across slots like a whole lot does.
+                Item* clonedItem = auctionItem->CloneItem(remainingQuantity);
                 if (!clonedItem)
                 {
                     player->GetSession()->SendAuctionCommandResult(0, AuctionCommand::PlaceBid, AuctionResult::CommodityPurchaseFailed, delayForNextAction);
