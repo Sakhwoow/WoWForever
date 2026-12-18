@@ -5507,6 +5507,11 @@ void Player::UpdateLocalChannels(uint32 newZone)
         if (!channelEntry->GetFlags().HasFlag(ChatChannelFlags::AutoJoin))
             continue;
 
+        // Bots stay out of an auto-join channel that is not tied to a zone (the world-wide General, ChatChannels hotfix 2026-12-19):
+        // it is for real players only. The zone channels (General per zone, Trade, ...) keep their bots.
+        if (GetSession()->IsBot() && !channelEntry->GetFlags().HasFlag(ChatChannelFlags::ZoneBased))
+            continue;
+
         Channel* usedChannel = nullptr;
         for (Channel* channel : m_channels)
         {
