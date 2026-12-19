@@ -143,7 +143,7 @@ namespace WorldPackets
 
             void Read() override;
 
-            String<255, Strings::NoHyperlinks> MotdText;
+            String<1020, Strings::NoHyperlinks> MotdText;
         };
 
         class GuildCommandResult final : public ServerPacket
@@ -446,7 +446,7 @@ namespace WorldPackets
             uint32 OldFlags = 0;
             uint32 TabFlags[GUILD_BANK_MAX_TABS] = { };
             uint32 TabWithdrawItemLimit[GUILD_BANK_MAX_TABS] = { };
-            String<15, Strings::NoHyperlinks> RankName;
+            String<60, Strings::NoHyperlinks> RankName; // limit in BYTES: 15 Cyrillic letters = 30 bytes (was 15 bytes: names over 7 letters were dropped)
         };
 
         class GuildAddRank final : public ClientPacket
@@ -456,7 +456,7 @@ namespace WorldPackets
 
             void Read() override;
 
-            String<15, Strings::NoHyperlinks> Name;
+            String<60, Strings::NoHyperlinks> Name;
             int32 RankOrder = 0;
         };
 
@@ -543,7 +543,7 @@ namespace WorldPackets
 
             void Read() override;
 
-            String<500, Strings::NoHyperlinks> InfoText;
+            String<2000, Strings::NoHyperlinks> InfoText;
         };
 
         class GuildSetMemberNote final : public ClientPacket
@@ -555,7 +555,7 @@ namespace WorldPackets
 
             ObjectGuid NoteeGUID;
             bool IsPublic = false;          ///< 0 == Officer, 1 == Public
-            String<31, Strings::NoHyperlinks> Note;
+            String<124, Strings::NoHyperlinks> Note;
         };
 
         class GuildMemberUpdateNote final : public ServerPacket
@@ -730,7 +730,7 @@ namespace WorldPackets
 
             ObjectGuid Banker;
             uint8 BankTab = 0;
-            String<15, Strings::NoHyperlinks> Name;
+            String<64, Strings::NoHyperlinks> Name;
             String<127> Icon;
         };
 
@@ -1053,7 +1053,7 @@ namespace WorldPackets
             void Read() override;
 
             int32 Tab = 0;
-            String<500, Strings::NoHyperlinks> TabText;
+            String<2000, Strings::NoHyperlinks> TabText;
         };
 
         class GuildQueryNews final : public ClientPacket
