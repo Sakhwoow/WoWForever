@@ -31,6 +31,7 @@
 #include "BattlePetMgr.h"
 #include "BattlefieldMgr.h"
 #include "BattlegroundMgr.h"
+#include "ChatBridge.h"
 #include "BattlenetRpcErrorCodes.h"
 #include "BlackMarketMgr.h"
 #include "CalendarMgr.h"
@@ -2398,6 +2399,8 @@ void World::Update(uint32 diff)
         m_timers[WUPDATE_DAY_CYCLE].Reset();
         UpdateDayCycle();
     }
+
+    ChatBridge::Update(diff);       // launcher chat bridge: launcher -> General (Forever.ChatBridge.Enabled)
 
     ///- Update Who List Storage
     if (m_timers[WUPDATE_WHO_LIST].Passed())

@@ -51,6 +51,7 @@ class TC_GAME_API ChannelMgr
 
         void SaveToDB();
         Channel* GetSystemChannel(uint32 channelId, AreaTableEntry const* zoneEntry = nullptr);
+        Channel* FindSystemChannel(uint32 channelId, AreaTableEntry const* zoneEntry = nullptr) const;   // never creates one
         Channel* CreateCustomChannel(std::string const& name);
         Channel* GetCustomChannel(std::string const& name) const;
         Channel* GetChannel(uint32 channelId, std::string const& name, Player* player, bool notify = true, AreaTableEntry const* zoneEntry = nullptr) const;

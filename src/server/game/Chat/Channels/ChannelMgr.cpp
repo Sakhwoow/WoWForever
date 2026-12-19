@@ -196,6 +196,12 @@ Channel* ChannelMgr::GetSystemChannel(uint32 channelId, AreaTableEntry const* zo
     return newChannel;
 }
 
+Channel* ChannelMgr::FindSystemChannel(uint32 channelId, AreaTableEntry const* zoneEntry /* = nullptr */) const
+{
+    auto itr = _channels.find(CreateBuiltinChannelGuid(channelId, zoneEntry));
+    return itr != _channels.end() ? itr->second : nullptr;
+}
+
 Channel* ChannelMgr::CreateCustomChannel(std::string const& name)
 {
     std::wstring channelName;
