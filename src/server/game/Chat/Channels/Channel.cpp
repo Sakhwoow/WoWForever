@@ -21,6 +21,7 @@
 #include "ChannelMgr.h"
 #include "Chat.h"
 #include "ChatPackets.h"
+#include "Config.h"
 #include "DB2Stores.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
@@ -745,6 +746,23 @@ void Channel::Say(ObjectGuid const& guid, std::string const& what, uint32 lang) 
     }
 
     Player* player = ObjectAccessor::FindConnectedPlayer(guid);
+
+    // Launcher chat bridge (tab "Forever"): the world-wide general channel (id 1) is mirrored to the launcher chat service
+    // through the chat_bridge_out table. Real players only (bots never speak in it anyway), off unless Forever.ChatBridge.Enabled = 1.
+    if (_channelId == 1 && player && !player->GetSession()->IsBot() && sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
+    {
+        CharacterDatabasePreparedStatement* bridge = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAT_BRIDGE_OUT);
+        bridge->setUInt64(0, uint64(GameTime::GetGameTime()));
+        bridge->setUInt64(1, guid.GetCounter());
+        bridge->setUInt32(2, player->GetSession()->GetAccountId());
+        bridge->setString(3, player->GetName());
+        bridge->setUInt8(4, player->GetRace());
+        bridge->setUInt8(5, player->GetClass());
+        bridge->setUInt8(6, uint8(player->GetTeamId()));
+        bridge->setUInt8(7, player->GetLevel());
+        bridge->setString(8, what.substr(0, 255));
+        CharacterDatabase.Execute(bridge);
+    }
 
     auto builder = [&](LocaleConstant locale)
     {

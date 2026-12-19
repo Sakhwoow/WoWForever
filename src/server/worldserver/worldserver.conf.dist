@@ -5479,6 +5479,15 @@ Classic.Build70790.BlockedServerMessages = ""
 
 Classic.CharacterSurnames = 1
 
+#    Forever.ChatBridge.Enabled
+#        Description: Mirror messages typed in the world-wide general channel (id 1) into the characters table
+#                     chat_bridge_out, where the launcher chat service picks them up for the launcher tab "Forever".
+#                     Real players only. Applied by "reload config".
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+Forever.ChatBridge.Enabled = 0
+
 #    Classic.OfficialFeatureFlags
 #        Description: Send the client feature flags exactly as the official server does (sniffs 70205/70235).
 #                     0 goes back to the older hand-picked flags.
