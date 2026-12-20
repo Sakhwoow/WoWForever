@@ -3277,7 +3277,7 @@ void World::SendServerMessage(ServerMessageType messageID, std::string_view stri
             bridge->setUInt64(0, uint64(GameTime::GetGameTime()));
             bridge->setUInt64(1, 0);
             bridge->setUInt32(2, 0);
-            bridge->setString(3, "СЕРВЕР");
+            bridge->setString(3, std::string("СЕРВЕР"));
             bridge->setUInt8(4, 0);
             bridge->setUInt8(5, 0);
             bridge->setUInt8(6, 0);
