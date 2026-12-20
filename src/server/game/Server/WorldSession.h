@@ -1269,6 +1269,22 @@ class TC_GAME_API WorldSession
         void RegisterTimeSync(uint32 counter);
         uint32 AdjustClientMovementTime(uint32 time) const;
 
+        // Speed hack watch (log only, nothing is changed for the player): sums the horizontal distance the client reports
+        // against what the server speed allows over a window of about 4 seconds
+        struct SpeedWatchState
+        {
+            uint32 LastMs = 0;
+            float LastX = 0.0f;
+            float LastY = 0.0f;
+            uint32 WindowMs = 0;
+            float WindowDist = 0.0f;
+            float WindowAllowed = 0.0f;
+            uint32 LastLogMs = 0;
+            uint32 Hits = 0;
+        } _speedWatch;
+        void SpeedWatchReset() { _speedWatch.LastMs = 0; _speedWatch.WindowMs = 0; _speedWatch.WindowDist = 0.0f; _speedWatch.WindowAllowed = 0.0f; }
+        void SpeedWatchSample(Player const* player, MovementInfo const& movementInfo);
+
         static constexpr uint32 SPECIAL_INIT_ACTIVE_MOVER_TIME_SYNC_COUNTER = 0xFFFFFFFF;
         static constexpr uint32 SPECIAL_RESUME_COMMS_TIME_SYNC_COUNTER      = 0xFFFFFFFE;
 

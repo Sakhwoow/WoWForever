@@ -482,6 +482,71 @@ void WorldSession::HandleMoveTeleportAck(WorldPackets::Movement::MoveTeleportAck
     GetPlayer()->ProcessDelayedOperations();
 }
 
+// Speed hack watch. LOG ONLY: the movement itself is never changed, nobody is punished or rolled back.
+// Every movement packet of the player's own character adds the horizontal distance since the previous packet and the distance the
+// server speed allows for the elapsed server time. After about 4 seconds the two sums are compared. Server time is used on purpose:
+// speed hack tools scale the client clock too. The baseline is dropped whenever the server moved the player itself (teleport, spline,
+// transport, vehicle, flight), after a pause in packets, and when one step is implausibly long.
+void WorldSession::SpeedWatchSample(Player const* player, MovementInfo const& movementInfo)
+{
+    static constexpr uint32 MaxGapMs = 2000;
+    static constexpr uint32 WindowMs = 4000;
+    static constexpr float MaxStep = 80.0f;
+    static constexpr float Tolerance = 1.30f;
+    static constexpr float MinExcess = 8.0f;
+    static constexpr uint32 LogEveryMs = 30000;
+
+    SpeedWatchState& w = _speedWatch;
+    uint32 const now = GameTime::GetGameTimeMS();
+    float const x = movementInfo.pos.GetPositionX();
+    float const y = movementInfo.pos.GetPositionY();
+
+    uint32 const dt = now - w.LastMs;
+    bool const hadBaseline = w.LastMs != 0;
+    float const step = std::sqrt((x - w.LastX) * (x - w.LastX) + (y - w.LastY) * (y - w.LastY));
+    w.LastMs = now;
+    w.LastX = x;
+    w.LastY = y;
+
+    if (!hadBaseline || dt == 0 || dt > MaxGapMs || step > MaxStep)
+    {
+        w.WindowMs = 0;
+        w.WindowDist = 0.0f;
+        w.WindowAllowed = 0.0f;
+        return;
+    }
+
+    float speed = player->GetSpeed(MOVE_RUN);
+    if (movementInfo.HasMovementFlag(MOVEMENTFLAG_SWIMMING))
+        speed = std::max(speed, player->GetSpeed(MOVE_SWIM));
+
+    w.WindowMs += dt;
+    w.WindowDist += step;
+    w.WindowAllowed += speed * float(dt) / 1000.0f;
+
+    if (w.WindowMs < WindowMs)
+        return;
+
+    float const dist = w.WindowDist;
+    float const allowed = w.WindowAllowed;
+    uint32 const spanMs = w.WindowMs;
+    w.WindowMs = 0;
+    w.WindowDist = 0.0f;
+    w.WindowAllowed = 0.0f;
+
+    if (dist <= allowed * Tolerance + MinExcess)
+        return;
+
+    ++w.Hits;
+    if (w.LastLogMs != 0 && now - w.LastLogMs < LogEveryMs)
+        return;
+    w.LastLogMs = now;
+
+    TC_LOG_WARN("cheat.speedhack", "SPEEDHACK? account {} {} map {} area {} pos ({:.1f}, {:.1f}, {:.1f}): moved {:.1f} yd in {:.1f} s (allowed {:.1f}, x{:.2f}), server speed {:.2f}, windows over limit this session {}",
+        GetAccountId(), player->GetGUID().ToString(), player->GetMapId(), player->GetAreaId(), x, y, movementInfo.pos.GetPositionZ(),
+        dist, float(spanMs) / 1000.0f, allowed, allowed > 0.0f ? dist / allowed : 0.0f, speed, w.Hits);
+}
+
 void WorldSession::HandleMovementOpcodes(WorldPackets::Movement::ClientPlayerMovement& packet)
 {
     HandleMovementOpcode(packet.GetOpcode(), packet.Status);
@@ -501,10 +566,16 @@ void WorldSession::HandleMovementOpcode(OpcodeClient opcode, MovementInfo& movem
 
     // ignore, waiting processing in WorldSession::HandleMoveWorldportAckOpcode and WorldSession::HandleMoveTeleportAck
     if (plrMover && plrMover->IsBeingTeleported())
+    {
+        SpeedWatchReset();
         return;
+    }
 
     if (!mover->movespline->Finalized())
+    {
+        SpeedWatchReset();
         return;
+    }
 
     // stop some emotes at player move
     if (plrMover && (plrMover->GetEmoteState() != 0))
@@ -577,6 +648,12 @@ void WorldSession::HandleMovementOpcode(OpcodeClient opcode, MovementInfo& movem
         }
         return;
     }
+
+    if (plrMover && plrMover == _player && !plrMover->IsGameMaster() && movementInfo.transport.guid.IsEmpty() && !plrMover->GetTransport()
+        && !plrMover->IsInFlight() && !movementInfo.HasMovementFlag(MOVEMENTFLAG_FLYING))
+        SpeedWatchSample(plrMover, movementInfo);
+    else
+        SpeedWatchReset();
 
     mover->UpdatePosition(movementInfo.pos);
 
