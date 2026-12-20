@@ -3199,6 +3199,9 @@ void World::ShutdownServ(uint32 time, uint32 options, uint8 exitcode, const std:
 }
 
 /// Display a shutdown message to the user(s)
+// false only while ShutdownMsg sends a countdown line the launcher chat should skip (see there)
+static bool s_bridgeCountdownLine = true;
+
 void World::ShutdownMsg(bool show, Player* player, const std::string& reason)
 {
     // not show messages for idle shutdown mode
@@ -3219,7 +3222,11 @@ void World::ShutdownMsg(bool show, Player* player, const std::string& reason)
 
         ServerMessageType msgid = (m_ShutdownMask & SHUTDOWN_MASK_RESTART) ? SERVER_MSG_RESTART_TIME : SERVER_MSG_SHUTDOWN_TIME;
 
+        // The game keeps the standard schedule (every 15 s in the last 5 minutes); the launcher chat gets only the first line,
+        // every full minute and the last 30 seconds (owner decision 21.12.2026: a line every 15 s was spam).
+        s_bridgeCountdownLine = show || (m_ShutdownTimer % MINUTE) == 0 || m_ShutdownTimer == 30;
         SendServerMessage(msgid, str, player);
+        s_bridgeCountdownLine = true;
         TC_LOG_DEBUG("misc", "Server is {} in {}", (m_ShutdownMask & SHUTDOWN_MASK_RESTART ? "restart" : "shuttingdown"), str);
     }
 }
@@ -3267,7 +3274,7 @@ void World::SendServerMessage(ServerMessageType messageID, std::string_view stri
         // same "[SERVER] ..." line the players see in the game (owner decision 20.12.2026). Off unless Forever.ChatBridge.Enabled = 1.
         if ((messageID == SERVER_MSG_SHUTDOWN_TIME || messageID == SERVER_MSG_RESTART_TIME ||
              messageID == SERVER_MSG_SHUTDOWN_CANCELLED || messageID == SERVER_MSG_RESTART_CANCELLED) &&
-            sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
+            s_bridgeCountdownLine && sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
         {
             std::string text = serverMessage->Text[GetDefaultDbcLocale()];
             if (size_t pos = text.find("%s"); pos != std::string::npos)
