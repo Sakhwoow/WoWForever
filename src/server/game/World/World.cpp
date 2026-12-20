@@ -3280,6 +3280,20 @@ void World::SendServerMessage(ServerMessageType messageID, std::string_view stri
             if (size_t pos = text.find("%s"); pos != std::string::npos)
                 text.replace(pos, 2, stringParam);
 
+            // The launcher line is just "Завершение работы через 2:00" (owner, 21.12.2026): drop the "[СЕРВЕР]" tag and the colour codes
+            // the in-game text carries (the chat shows the sender separately).
+            for (size_t pos; (pos = text.find("|c")) != std::string::npos && text.size() >= pos + 10;)
+                text.erase(pos, 10);
+            for (size_t pos; (pos = text.find("|r")) != std::string::npos;)
+                text.erase(pos, 2);
+            if (!text.empty() && text[0] == '[')
+                if (size_t close = text.find(']'); close != std::string::npos)
+                {
+                    text.erase(0, close + 1);
+                    while (!text.empty() && (text[0] == ':' || text[0] == ' '))
+                        text.erase(0, 1);
+                }
+
             CharacterDatabasePreparedStatement* bridge = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAT_BRIDGE_OUT);
             bridge->setUInt64(0, uint64(GameTime::GetGameTime()));
             bridge->setUInt64(1, 0);
