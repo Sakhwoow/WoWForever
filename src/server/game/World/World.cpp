@@ -1418,6 +1418,25 @@ void World::LoadConfigSettings(bool reload)
 }
 
 /// Initialize the World
+// One "СЕРВЕР" line for the launcher chat (tab Forever) through the chat bridge; off unless Forever.ChatBridge.Enabled = 1
+static void PostLauncherServerLine(std::string const& text)
+{
+    if (!sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
+        return;
+
+    CharacterDatabasePreparedStatement* bridge = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAT_BRIDGE_OUT);
+    bridge->setUInt64(0, uint64(GameTime::GetGameTime()));
+    bridge->setUInt64(1, 0);
+    bridge->setUInt32(2, 0);
+    bridge->setString(3, std::string("СЕРВЕР"));
+    bridge->setUInt8(4, 0);
+    bridge->setUInt8(5, 0);
+    bridge->setUInt8(6, 0);
+    bridge->setUInt8(7, 0);
+    bridge->setString(8, text.substr(0, 255));
+    CharacterDatabase.Execute(bridge);
+}
+
 bool World::SetInitialWorldSettings()
 {
     WorldThreadId.store(std::this_thread::get_id(), std::memory_order_relaxed);
@@ -2317,6 +2336,7 @@ bool World::SetInitialWorldSettings()
     uint32 startupDuration = GetMSTimeDiffToNow(startupBegin);
 
     TC_LOG_INFO("server.worldserver", "World initialized in {} minutes {} seconds", startupDuration / 60000, startupDuration % 60000 / 1000);
+    PostLauncherServerLine("Игровой мир перезапущен");   // launcher chat (owner, 21.12.2026)
 
     TC_METRIC_EVENT("events", "World initialized", Trinity::StringFormat("World initialized in {}  minutes {} seconds", startupDuration / 60000, startupDuration % 60000 / 1000));
     return true;
@@ -3222,9 +3242,9 @@ void World::ShutdownMsg(bool show, Player* player, const std::string& reason)
 
         ServerMessageType msgid = (m_ShutdownMask & SHUTDOWN_MASK_RESTART) ? SERVER_MSG_RESTART_TIME : SERVER_MSG_SHUTDOWN_TIME;
 
-        // The game keeps the standard schedule (every 15 s in the last 5 minutes); the launcher chat gets only the first line,
-        // every full minute and the last 30 seconds (owner decision 21.12.2026: a line every 15 s was spam).
-        s_bridgeCountdownLine = show || (m_ShutdownTimer % MINUTE) == 0 || m_ShutdownTimer == 30;
+        // The game keeps the standard schedule (every 15 s in the last 5 minutes); the launcher chat gets ONE line per restart, the first
+        // one (owner decision 21.12.2026: a line every 15 s was spam, then every minute was still too many).
+        s_bridgeCountdownLine = show;
         SendServerMessage(msgid, str, player);
         s_bridgeCountdownLine = true;
         TC_LOG_DEBUG("misc", "Server is {} in {}", (m_ShutdownMask & SHUTDOWN_MASK_RESTART ? "restart" : "shuttingdown"), str);
@@ -3276,35 +3296,10 @@ void World::SendServerMessage(ServerMessageType messageID, std::string_view stri
              messageID == SERVER_MSG_SHUTDOWN_CANCELLED || messageID == SERVER_MSG_RESTART_CANCELLED) &&
             s_bridgeCountdownLine && sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
         {
-            std::string text = serverMessage->Text[GetDefaultDbcLocale()];
-            if (size_t pos = text.find("%s"); pos != std::string::npos)
-                text.replace(pos, 2, stringParam);
-
-            // The launcher line is just "Завершение работы через 2:00" (owner, 21.12.2026): drop the "[СЕРВЕР]" tag and the colour codes
-            // the in-game text carries (the chat shows the sender separately).
-            for (size_t pos; (pos = text.find("|c")) != std::string::npos && text.size() >= pos + 10;)
-                text.erase(pos, 10);
-            for (size_t pos; (pos = text.find("|r")) != std::string::npos;)
-                text.erase(pos, 2);
-            if (!text.empty() && text[0] == '[')
-                if (size_t close = text.find(']'); close != std::string::npos)
-                {
-                    text.erase(0, close + 1);
-                    while (!text.empty() && (text[0] == ':' || text[0] == ' '))
-                        text.erase(0, 1);
-                }
-
-            CharacterDatabasePreparedStatement* bridge = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAT_BRIDGE_OUT);
-            bridge->setUInt64(0, uint64(GameTime::GetGameTime()));
-            bridge->setUInt64(1, 0);
-            bridge->setUInt32(2, 0);
-            bridge->setString(3, std::string("СЕРВЕР"));
-            bridge->setUInt8(4, 0);
-            bridge->setUInt8(5, 0);
-            bridge->setUInt8(6, 0);
-            bridge->setUInt8(7, 0);
-            bridge->setString(8, text.substr(0, 255));
-            CharacterDatabase.Execute(bridge);
+            // The launcher line is plain Russian text, the same for the countdown and its cancellation (owner, 21.12.2026)
+            bool const cancelled = messageID == SERVER_MSG_SHUTDOWN_CANCELLED || messageID == SERVER_MSG_RESTART_CANCELLED;
+            PostLauncherServerLine(cancelled ? std::string("Перезагрузка игрового мира отменена.")
+                                             : "Перезагрузка игрового мира через " + std::string(stringParam));
         }
     }
 }
