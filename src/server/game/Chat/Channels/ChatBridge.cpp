@@ -56,7 +56,15 @@ namespace
 
     void Post(std::string const& sender, std::string const& text)
     {
-        std::string const name = Clean(sender, 20) + " (Лаунчер)";
+        // a sender written as "vk:Name" comes from the VKontakte chat (chat service, 21.12.2026): shown as "Name (ВК)" instead of "(Лаунчер)"
+        std::string who = sender;
+        std::string tag = " (Лаунчер)";
+        if (who.compare(0, 3, "vk:") == 0)
+        {
+            who.erase(0, 3);
+            tag = " (ВК)";
+        }
+        std::string const name = Clean(who, 20) + tag;
         std::string const body = Clean(text, 255);
         if (body.empty())
             return;
