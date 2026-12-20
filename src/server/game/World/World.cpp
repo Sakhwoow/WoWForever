@@ -3260,7 +3260,32 @@ void World::SendServerMessage(ServerMessageType messageID, std::string_view stri
     if (player)
         player->SendDirectMessage(chatServerMessage.Write());
     else
+    {
         SendGlobalMessage(chatServerMessage.Write());
+
+        // Launcher chat bridge (tab "Forever"): the shutdown countdown and its cancellation are mirrored to the launcher chat as the
+        // same "[SERVER] ..." line the players see in the game (owner decision 20.12.2026). Off unless Forever.ChatBridge.Enabled = 1.
+        if ((messageID == SERVER_MSG_SHUTDOWN_TIME || messageID == SERVER_MSG_RESTART_TIME ||
+             messageID == SERVER_MSG_SHUTDOWN_CANCELLED || messageID == SERVER_MSG_RESTART_CANCELLED) &&
+            sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
+        {
+            std::string text = serverMessage->Text[GetDefaultDbcLocale()];
+            if (size_t pos = text.find("%s"); pos != std::string::npos)
+                text.replace(pos, 2, stringParam);
+
+            CharacterDatabasePreparedStatement* bridge = CharacterDatabase.GetPreparedStatement(CHAR_INS_CHAT_BRIDGE_OUT);
+            bridge->setUInt64(0, uint64(GameTime::GetGameTime()));
+            bridge->setUInt64(1, 0);
+            bridge->setUInt32(2, 0);
+            bridge->setString(3, "СЕРВЕР");
+            bridge->setUInt8(4, 0);
+            bridge->setUInt8(5, 0);
+            bridge->setUInt8(6, 0);
+            bridge->setUInt8(7, 0);
+            bridge->setString(8, text.substr(0, 255));
+            CharacterDatabase.Execute(bridge);
+        }
+    }
 }
 
 void World::UpdateSessions(uint32 diff)
