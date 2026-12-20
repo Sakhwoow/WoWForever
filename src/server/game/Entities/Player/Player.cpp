@@ -2559,6 +2559,16 @@ void Player::UpdateClassicPvPRank()
     uint8 honorRank = uint8(rank + HonorRankOffset);
     if (honorRank > *m_activePlayerData->LifetimeMaxRank)
         SetUpdateFieldValue(m_values.ModifyValue(&Player::m_activePlayerData).ModifyValue(&UF::ActivePlayerData::LifetimeMaxRank), honorRank);
+
+    // The rank title (CharTitles 1258-1284, "Scout %s" ... "High Warlord %s") was never given, so the rank could not be chosen as a
+    // title. Only grant the title of the current rank: it is never worn automatically, the player picks it (or not) in the title list.
+    static constexpr uint32 AllianceRankTitles[MaxPvPRank] = { 1258, 1259, 1260, 1261, 1262, 1263, 1264, 1309, 1265, 1266, 1267, 1268, 1269, 1270 };
+    static constexpr uint32 HordeRankTitleBase = 1270; // rank 1 = 1271 ... rank 14 = 1284
+
+    uint32 titleId = GetTeam() == ALLIANCE ? AllianceRankTitles[rank - 1] : HordeRankTitleBase + rank;
+    if (CharTitlesEntry const* current = sCharTitlesStore.LookupEntry(titleId))
+        if (!HasTitle(current))
+            SetTitle(current);
 }
 
 void Player::UpdateClassicLegacyUnlock()
