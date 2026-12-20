@@ -2474,6 +2474,9 @@ class classic_spell_tauren_cultivate_herb : public SpellScript
         ClassicCultivation::MarkCultivated(herb->GetGUID());
         PhasingHandler::InheritPhaseShift(twin, caster);
         twin->SetPrivateObjectOwner(caster->GetGUID());
+        // A timed summon: without this the core treats the twin as a permanent spawn with a respawn timer, hides it at once
+        // and the player never sees the copy (Cultivation did nothing, forum ticket 932)
+        twin->SetSpawnedByDefault(false);
         twin->SetRespawnTime(ClassicCultivation::TWIN_DURATION.count());
         caster->AddGameObject(twin);
         herb->GetMap()->AddToMap(twin);
