@@ -64,6 +64,11 @@ namespace
             who.erase(0, 3);
             tag = " (ВК)";
         }
+        else if (who.compare(0, 3, "tg:") == 0)   // Telegram group (bridge on the owner's PC, 21.12.2026)
+        {
+            who.erase(0, 3);
+            tag = " (ТГ)";
+        }
         std::string const name = Clean(who, 20) + tag;
         std::string const body = Clean(text, 255);
         if (body.empty())
