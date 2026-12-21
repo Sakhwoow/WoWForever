@@ -2439,8 +2439,12 @@ class classic_spell_tauren_cultivation : public SpellScript
 
     void HandleAfterCast()
     {
-        if (GameObject* herb = ClassicCultivation::FindHerb(GetCaster()))
-            GetCaster()->CastSpell(herb, ClassicCultivation::SPELL_CULTIVATE_HERB, CastSpellExtraArgs(TRIGGERED_IGNORE_GCD));
+        GameObject* herb = ClassicCultivation::FindHerb(GetCaster());
+        if (!herb)
+            return;
+        // 20552 and 1312643 share cooldown category 2578 (15 min) and 20552 has just started it: without the cooldown flag the second spell
+        // is refused with SPELL_FAILED_NOT_READY ("ability not available yet") and the twin is never created (forum ticket 932, 2026-12-21)
+        GetCaster()->CastSpell(herb, ClassicCultivation::SPELL_CULTIVATE_HERB, CastSpellExtraArgs(TRIGGERED_IGNORE_GCD | TRIGGERED_IGNORE_SPELL_AND_CATEGORY_CD));
     }
 
     void Register() override
