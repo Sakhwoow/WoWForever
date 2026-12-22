@@ -574,34 +574,32 @@ void WorldSession::HandleBattlefieldLeaveOpcode(WorldPackets::Battleground::Batt
 
     // A real player leaving takes his group's bots out of the same match with him (they return to where they queued from), so
     // the next queue starts from the open world with the whole group instead of leaving the bots behind in the old instance.
+    // Collect them first: a bot's LeaveBattleground takes it out of the battleground raid group (and can disband that group), so
+    // walking the group while they leave read freed members (crash 0.1.43.2, bolcheto 12-20).
+    std::vector<ObjectGuid> groupBots;
     if (leftBg && !IsBot())
         if (Group* group = _player->GetGroup())
-        {
-            // Collect the bots first and leave afterwards. Player::LeaveBattleground moves the bot between the battleground raid and its
-            // original group (m_group / m_originalGroup unlink and link), which edits the very member list being walked here: iterating
-            // it while doing that crashed the world on "leave battleground" (PvE, 21.12.2026, three SIGSEGV in this handler in one night).
-            std::vector<Player*> groupBots;
             for (GroupReference const& itr : group->GetMembers())
-            {
-                Player* member = itr.GetSource();
-                if (!member || member == _player || !member->GetSession() || !member->GetSession()->IsBot() || member->GetBattleground() != leftBg)
-                    continue;
-                groupBots.push_back(member);
-            }
+                if (Player* member = itr.GetSource())
+                    if (member != _player && member->GetSession() && member->GetSession()->IsBot() && member->GetBattleground() == leftBg)
+                        groupBots.push_back(member->GetGUID());
 
-            for (Player* member : groupBots)
-            {
-                member->LeaveBattleground(true, /*withoutDeserterDebuff*/ true);   // no Deserter: it would block the group's next queue
-                for (uint8 i = 0; i < PLAYER_MAX_BATTLEGROUND_QUEUES; ++i)
-                {
-                    BattlegroundQueueTypeId qid = member->GetBattlegroundQueueTypeId(i);
-                    if (qid == BATTLEGROUND_QUEUE_NONE)
-                        continue;
-                    sBattlegroundMgr->GetBattlegroundQueue(qid).RemovePlayer(member->GetGUID(), true);
-                    member->RemoveBattlegroundQueueId(qid);
-                }
-            }
+    for (ObjectGuid const& botGuid : groupBots)
+    {
+        Player* member = ObjectAccessor::FindPlayer(botGuid);
+        if (!member || member->GetBattleground() != leftBg)
+            continue;
+
+        member->LeaveBattleground(true, /*withoutDeserterDebuff*/ true);   // no Deserter: it would block the group's next queue
+        for (uint8 i = 0; i < PLAYER_MAX_BATTLEGROUND_QUEUES; ++i)
+        {
+            BattlegroundQueueTypeId qid = member->GetBattlegroundQueueTypeId(i);
+            if (qid == BATTLEGROUND_QUEUE_NONE)
+                continue;
+            sBattlegroundMgr->GetBattlegroundQueue(qid).RemovePlayer(member->GetGUID(), true);
+            member->RemoveBattlegroundQueueId(qid);
         }
+    }
 }
 
 void WorldSession::HandleRequestBattlefieldStatusOpcode(WorldPackets::Battleground::RequestBattlefieldStatus& /*requestBattlefieldStatus*/)
