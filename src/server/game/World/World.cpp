@@ -2336,7 +2336,7 @@ bool World::SetInitialWorldSettings()
     uint32 startupDuration = GetMSTimeDiffToNow(startupBegin);
 
     TC_LOG_INFO("server.worldserver", "World initialized in {} minutes {} seconds", startupDuration / 60000, startupDuration % 60000 / 1000);
-    PostLauncherServerLine("Игровой мир перезапущен");   // launcher chat (owner, 21.12.2026)
+    PostLauncherServerLine("Игровой мир перезапущен!");   // launcher chat (owner, 21.12.2026)
 
     TC_METRIC_EVENT("events", "World initialized", Trinity::StringFormat("World initialized in {}  minutes {} seconds", startupDuration / 60000, startupDuration % 60000 / 1000));
     return true;
