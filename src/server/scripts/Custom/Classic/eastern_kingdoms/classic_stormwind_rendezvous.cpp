@@ -698,12 +698,16 @@ struct classic_npc_reginald_windsor : public ScriptedAI
     bool OnGossipHello(Player* player) override
     {
         if (player == GetPlayer() && QuestAccepted)
+        {
             AddGossipItemFor(player, GossipOptionNpc::None, ClassicWindsorGossipText(player, GOSSIP_WINDSOR_READY_TEXT, "I'm ready, as are my forces. Let's finish this."), GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
-        else if (me->IsQuestGiver())
-            player->PrepareQuestMenu(me->GetGUID());
+            SendGossipMenuFor(player, GOSSIP_WINDSOR_MENU, me->GetGUID());
+            return true;
+        }
 
-        SendGossipMenuFor(player, GOSSIP_WINDSOR_MENU, me->GetGUID());
-        return true;
+        // At the gate Windsor has only the quest giver flag, so the client talks to him with QUEST_GIVER_HELLO. Answering that with a
+        // gossip message (the quest list inside menu 5633, as before) opened no window on the client: players saw the "!" and could
+        // not take The Great Masquerade (keeper board #106, 24.12.2026). The core's own quest giver answer sends the quest details.
+        return false;
     }
 
     bool OnGossipSelect(Player* player, uint32 /*menuId*/, uint32 gossipListId) override
