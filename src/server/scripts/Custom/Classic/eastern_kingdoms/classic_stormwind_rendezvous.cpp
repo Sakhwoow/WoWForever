@@ -454,6 +454,8 @@ struct classic_npc_reginald_windsor : public ScriptedAI
     bool GreetPlayer;
     bool QuestAccepted;
     bool m_bRoweKnows;
+    bool m_bReachedGate;
+    uint32 m_uiGateFailsafeTimer;
     uint32 FinalTimer;
     uint32 GuardTimer[6];
     uint32 m_uiDespawnTimer;
@@ -477,6 +479,8 @@ struct classic_npc_reginald_windsor : public ScriptedAI
         playerGUID.Clear();
         GreetPlayer = false;
         QuestAccepted = false;
+        m_bReachedGate = false;
+        m_uiGateFailsafeTimer = 60 * IN_MILLISECONDS;
         BeginQuest = false;
         Begin = true;
         SummonHorse = false;
@@ -662,11 +666,27 @@ struct classic_npc_reginald_windsor : public ScriptedAI
         me->SetStandState(UNIT_STAND_STATE_DEAD);
     }
 
+    // Squire Rowe sends Windsor to the gate with MovePoint(0). Only the arrival there starts the greeting, which is what makes him a
+    // quest giver. The 2-yard distance check alone misses it when the path ends short of the point (keeper board #106, 24.12.2026:
+    // Rowe fired the flare, Windsor rode up and gave no quest), so the movement's own end counts too, and a one-minute failsafe.
+    void MovementInform(uint32 type, uint32 pointId) override
+    {
+        if (Begin && type == POINT_MOTION_TYPE && pointId == 0)
+            m_bReachedGate = true;
+    }
+
     void OnQuestAccept(Player* player, Quest const* quest) override
     {
         if (quest->GetQuestId() != QUEST_THE_GREAT_MASQUERADE)
             return;
 
+        StartMarch(player);
+    }
+
+    // the walk to the keep: on accepting the quest, or at once for a player who already has it (an earlier event broke off; the quest
+    // log says "Speak to Squire Rowe if you need to contact Reginald Windsor again", and without this the new Windsor had nothing for him)
+    void StartMarch(Player* player)
+    {
         BeginQuest = true;
         QuestAccepted = true;
         GreetPlayer = false;
@@ -797,7 +817,12 @@ struct classic_npc_reginald_windsor : public ScriptedAI
 
         if (Begin)
         {
-            if (me->GetDistance2d(WindsorWaypoints[0].GetPositionX(), WindsorWaypoints[0].GetPositionY()) < 2.0f)
+            if (m_uiGateFailsafeTimer > diff)
+                m_uiGateFailsafeTimer -= diff;
+            else
+                m_bReachedGate = true; // the ride takes some 20 seconds: after a minute he is at the gate or will not get there
+
+            if (m_bReachedGate || me->GetDistance2d(WindsorWaypoints[0].GetPositionX(), WindsorWaypoints[0].GetPositionY()) < 2.0f)
             {
                 if (Timer <= diff)
                 {
@@ -858,13 +883,16 @@ struct classic_npc_reginald_windsor : public ScriptedAI
             {
                 if (Timer <= diff)
                 {
+                    GreetPlayer = false;
+                    // a quest giver even when the player who called him is not on the map any more (the quest stays with him)
+                    me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);
                     if (Player* player = GetPlayer())
                     {
                         me->SetFacingToObject(player);
-                        me->SetNpcFlag(UNIT_NPC_FLAG_QUESTGIVER);
                         ClassicScriptText(SAY_WINDSOR2, me, player);
+                        if (player->GetQuestStatus(QUEST_THE_GREAT_MASQUERADE) == QUEST_STATUS_INCOMPLETE)
+                            StartMarch(player);
                     }
-                    GreetPlayer = false;
                 }
                 else
                     Timer -= diff;
