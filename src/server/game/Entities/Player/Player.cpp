@@ -18593,6 +18593,42 @@ void Player::ItemAddedQuestCheck(uint32 entry, uint32 count, Optional<bool> boun
     }
 }
 
+// A quest-bound objective item only raises its counter (StoreNewItem creates nothing for it), so full bags must not keep it
+// from being looted. False, with nothing changed, for every item that does go into the bags.
+bool Player::TakeQuestBoundLootItem(uint32 itemId, uint32 count)
+{
+    ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(itemId);
+    if (!itemTemplate || std::ranges::any_of(itemTemplate->Effects, [](int8 triggerType)
+        {
+            return triggerType != ITEM_SPELLTRIGGER_ON_LOOTED && triggerType != ITEM_SPELLTRIGGER_ON_LOOTED_FORCED;
+        }, &ItemEffectEntry::TriggerType))
+        return false;
+
+    auto waitsFor = [this, itemId](uint32 objectId)
+    {
+        for (QuestObjectiveStatusMap::value_type const& objectiveItr : Trinity::Containers::MapEqualRange(m_questObjectiveStatus, { QUEST_OBJECTIVE_ITEM, int32(objectId) }))
+        {
+            Quest const* quest = sObjectMgr->GetQuestTemplate(objectiveItr.second.QuestStatusItr->first);
+            if (!quest || quest->GetSrcItemId() == itemId || (GetGroup() && GetGroup()->IsRaidForQuests() && !quest->IsAllowedInRaid(GetMap()->GetDifficultyID())))
+                continue;
+
+            uint16 logSlot = objectiveItr.second.QuestStatusItr->second.Slot;
+            QuestObjective const* objective = sObjectMgr->GetQuestObjective(objectiveItr.second.ObjectiveId);
+            if (objective && (objective->Flags2 & QUEST_OBJECTIVE_FLAG_2_QUEST_BOUND_ITEM) && IsQuestObjectiveCompletable(logSlot, quest, *objective)
+                && !IsQuestObjectiveComplete(logSlot, quest, *objective))
+                return true;
+        }
+        return false;
+    };
+
+    if (!waitsFor(itemId) && !(itemTemplate->QuestLogItemId && waitsFor(itemTemplate->QuestLogItemId)))
+        return false;
+
+    bool counted = false;
+    ItemAddedQuestCheck(itemId, count, true, &counted);
+    return counted;
+}
+
 void Player::ItemRemovedQuestCheck(uint32 entry, uint32 /*count*/)
 {
     for (QuestObjectiveStatusMap::value_type const& objectiveItr : Trinity::Containers::MapEqualRange(m_questObjectiveStatus, { QUEST_OBJECTIVE_ITEM, entry }))
@@ -29815,7 +29851,8 @@ void Player::StoreLootItem(ObjectGuid lootWorldObjectGuid, uint8 lootSlot, Loot*
 
             ItemPosCountVec dest;
             InventoryResult msg = CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, item->itemid, item->count);
-            if (msg != EQUIP_ERR_OK)
+            bool const countedOnly = msg != EQUIP_ERR_OK && TakeQuestBoundLootItem(item->itemid, item->count);
+            if (msg != EQUIP_ERR_OK && !countedOnly)
             {
                 SendEquipError(msg, nullptr, nullptr, item->itemid);
                 return;
@@ -29823,7 +29860,7 @@ void Player::StoreLootItem(ObjectGuid lootWorldObjectGuid, uint8 lootSlot, Loot*
 
             loot->LogGiven(GetMap(), GetName().c_str(), *item,
                 !item->rollWinnerGUID.IsEmpty() ? "roll winner takes it" : loot->GetLootMethod() == MASTER_LOOT ? "master loot, taken" : "looted");
-            Item* newitem = StoreNewItem(dest, item->itemid, true, item->randomBonusListId, item->GetAllowedLooters(), item->context);
+            Item* newitem = countedOnly ? nullptr : StoreNewItem(dest, item->itemid, true, item->randomBonusListId, item->GetAllowedLooters(), item->context);
             if (newitem)
                 sScriptMgr->OnPlayerLootItem(this, newitem);
 
