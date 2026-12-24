@@ -6,6 +6,7 @@
 //   src/server/scripts/Kalimdor/RuinsOfAhnQiraj/boss_*.cpp
 
 #include "../DungeonScript.h"
+#include "../../Raid/RaidAdvice.h"
 
 namespace Playerbot {
 
@@ -81,6 +82,10 @@ public:
             15369,  // Ayamiss the Hunter
             15339,  // Ossirian the Unscarred (final)
         };
+        // The raid rules (Raid/RaidEncounterData_AQ20.cpp) drive this map, as on the other raid maps. Without this the generic "step 14y
+        // away from the caster of a listed aura" rule kept every non-tank walking away from Buru in phase 2 (Creeping Plague 20512 sits
+        // on the whole raid), so the bots stopped attacking him (player report 25.12.2026, dps_idle_reason in the raid log).
+        Raid::ApplyRaidAdvice(map_id(), a);
         return a;
     }
 };
