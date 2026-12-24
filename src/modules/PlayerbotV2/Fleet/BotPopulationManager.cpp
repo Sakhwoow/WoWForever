@@ -2165,7 +2165,20 @@ std::string BotPopulationManager::BringToOwner(Player* owner, Player* bot, char 
     if (!bot->IsAlive())
     {
         if (bot->GetMapId() == owner->GetMapId())
-            return refuse("dead where you are: it waits for a rez");
+        {
+            // "Where you are" is where a rez can still reach it: in a dungeon or raid (its own recovery brings it on), or, out in the
+            // world, a body within the 80 y a healer walks for one (State_Dead kFetchMaxY). A companion dead farther off is brought like
+            // one on another map: it ran back to its body, stood up in the pack that had killed it and died again, and every "summon"
+            // was refused meanwhile (Вегир's Kaidel, 2026-12-24 17:40-18:00, the owner by then in Orgrimmar).
+            constexpr float kRezReachY = 80.0f;
+            WorldLocation const& body = bot->HasCorpse() ? bot->GetCorpseLocation() : static_cast<WorldLocation const&>(*bot);
+            bool const inReach = owner->GetMap()->Instanceable() ||
+                (body.GetMapId() == owner->GetMapId() && owner->GetExactDist2d(body.GetPositionX(), body.GetPositionY()) <= kRezReachY);
+            if (inReach || !owner->IsAlive())
+                return refuse("dead where you are: it waits for a rez");
+            if (owner->IsInCombat())
+                return refuse("dead far from you: call it again after your fight");
+        }
         TC_LOG_INFO("playerbot.v2", "[summon] {} dead on map {}: revived to join {}", bot->GetName(), bot->GetMapId(), owner->GetName());
         bot->ResurrectPlayer(1.0f);
         bot->SpawnCorpseBones();
