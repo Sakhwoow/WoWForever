@@ -857,7 +857,7 @@ void Channel::Say(ObjectGuid const& guid, uint32 lang, std::function<std::string
     }
 }
 
-void Channel::SayAs(std::string const& senderName, std::string const& what) const
+void Channel::SayAs(std::string const& senderName, std::string const& what, std::function<bool(Player const* listener)> const& skip) const
 {
     if (what.empty())
         return;
@@ -875,7 +875,17 @@ void Channel::SayAs(std::string const& senderName, std::string const& what) cons
         return packet;
     };
 
-    SendToAll(builder);
+    if (!skip)
+    {
+        SendToAll(builder);
+        return;
+    }
+
+    Trinity::LocalizedDo<decltype(builder)> localizer(builder);
+    for (PlayerContainer::value_type const& i : _playersStore)
+        if (Player* player = ObjectAccessor::FindConnectedPlayer(i.first))
+            if (!skip(player))
+                localizer(player);
 }
 
 void Channel::AddonSay(ObjectGuid const& guid, std::string const& prefix, std::string const& what, bool isLogged) const
