@@ -260,10 +260,13 @@ struct classic_npc_plucky_johnson : public ScriptedAI
 
     bool OnGossipHello(Player* player) override
     {
-        ClearGossipMenuFor(player);
-        if (player->GetQuestStatus(QUEST_SCOOP) == QUEST_STATUS_INCOMPLETE)
-            AddGossipItemFor(player, GossipOptionNpc::None, GOSSIP_ITEM_QUEST, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+        // Without the Scoop there is no option to offer: leave it to the core, so the quests ending here (94227) get their window.
+        // As a chicken Plucky has only the quest giver flag, a plain gossip text left nothing to turn them in (keeper board #166).
+        if (player->GetQuestStatus(QUEST_SCOOP) != QUEST_STATUS_INCOMPLETE)
+            return false;
 
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GossipOptionNpc::None, GOSSIP_ITEM_QUEST, GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
         SendGossipMenuFor(player, GOSSIP_TEXT_PLUCKY_1, me->GetGUID());
         return true;
     }
