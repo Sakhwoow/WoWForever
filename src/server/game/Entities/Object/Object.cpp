@@ -1426,8 +1426,9 @@ ZoneScript* WorldObject::FindZoneScript() const
     {
         if (InstanceMap* instanceMap = map->ToInstanceMap())
             return reinterpret_cast<ZoneScript*>(instanceMap->GetInstanceScript());
+        // the Battleground is deleted before its map is, the script keeps a pointer to it: nothing may call the script then
         if (BattlegroundMap* bgMap = map->ToBattlegroundMap())
-            return reinterpret_cast<ZoneScript*>(bgMap->GetBattlegroundScript());
+            return bgMap->GetBG() ? reinterpret_cast<ZoneScript*>(bgMap->GetBattlegroundScript()) : nullptr;
         if (!map->IsBattlegroundOrArena())
         {
             if (Battlefield* bf = sBattlefieldMgr->GetBattlefieldToZoneId(map, GetZoneId()))

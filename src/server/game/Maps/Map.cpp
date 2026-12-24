@@ -3977,7 +3977,9 @@ void BattlegroundMap::RemoveAllPlayers()
 void BattlegroundMap::Update(uint32 diff)
 {
     Map::Update(diff);
-    _battlegroundScript->OnUpdate(diff);
+    // a map whose players could not be moved out outlives its Battleground, the script still points to it
+    if (m_bg)
+        _battlegroundScript->OnUpdate(diff);
 }
 
 AreaTrigger* Map::GetAreaTrigger(ObjectGuid const& guid)
