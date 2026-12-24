@@ -1451,7 +1451,13 @@ uint64 Item::CalculateDurabilityRepairCost(float discount, bool useRateConfig /*
 
     ItemTemplate const* itemTemplate = GetTemplate();
 
-    DurabilityCostsEntry const* durabilityCost = sDurabilityCostsStore.LookupEntry(GetItemLevel(GetOwner()));
+    // GetOwner() is null while the owner is not in the world (a far teleport, a bot repairing as it ports into a battleground):
+    // GetItemLevel dereferences the owner and the server crashed there.
+    Player const* owner = ObjectAccessor::FindConnectedPlayer(GetOwnerGUID());
+    if (!owner)
+        return 0;
+
+    DurabilityCostsEntry const* durabilityCost = sDurabilityCostsStore.LookupEntry(GetItemLevel(owner));
     if (!durabilityCost)
         return 0;
 
