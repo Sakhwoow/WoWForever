@@ -218,7 +218,8 @@ class TC_GAME_API Channel
         // Say with each member reading the text `textFor` gives for them: a bot's line in the reader's language (PlayerbotV2
         // BotLanguage). The returned reference must stay valid for the call; members given the same text share one packet per locale.
         void Say(ObjectGuid const& guid, uint32 lang, std::function<std::string const&(Player const* listener)> const& textFor) const;
-        void SayAs(std::string const& senderName, std::string const& what) const;     // not a player: the Discord bot (DiscordChannel)
+        // not a player: the Discord bot (DiscordChannel), the launcher chat bridge (which leaves out members `skip` says true for)
+        void SayAs(std::string const& senderName, std::string const& what, std::function<bool(Player const* listener)> const& skip = nullptr) const;
         void AddonSay(ObjectGuid const& guid, std::string const& prefix, std::string const& what, bool isLogged) const;
         void DeclineInvite(Player const* player);
         void Invite(Player const* player, std::string const& newp);
