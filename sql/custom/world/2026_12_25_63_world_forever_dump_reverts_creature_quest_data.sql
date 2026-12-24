@@ -11,8 +11,8 @@ UPDATE `creature_template` SET `npcflag` = `npcflag` | 2 WHERE `entry` IN (25702
 UPDATE `creature_template` SET `npcflag` = `npcflag` | 48 WHERE `entry` = 254081 AND (`npcflag` & 48) <> 48;
 UPDATE `creature_template` SET `npcflag` = `npcflag` | 16 WHERE `entry` = 258930 AND (`npcflag` & 16) = 0;
 
--- 2. Factions (2026_10_26_24: quest 93036; 2026_10_27_97: Horde hand-in) and the "cannot be attacked by players" bit
-UPDATE `creature_template` SET `faction` = 35 WHERE `entry` IN (251904, 257065) AND `faction` = 3578;
+-- 2. Factions (2026_10_27_97: Horde hand-in) and the "cannot be attacked by players" bit. 251904 and 257065 stay at 3578:
+--    2026_11_11_62 and 2026_11_14_10 made them hostile again after 2026_10_26_24 (live), and no import changed them.
 UPDATE `creature_template` SET `faction` = 3591 WHERE `entry` = 252085 AND `faction` = 3562;
 UPDATE `creature_template` SET `unit_flags` = `unit_flags` | 0x200 WHERE `entry` IN (252481, 254151, 258239, 258135) AND (`unit_flags` & 0x200) = 0;
 
