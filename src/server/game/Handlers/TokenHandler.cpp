@@ -641,15 +641,17 @@ void SetShopPurchaseState(uint64 purchaseId, std::string_view status)
     LoginDatabase.PExecute("UPDATE shop_purchase SET `Status` = '{}' WHERE `PurchaseID` = {}", status, purchaseId);
 }
 
-WorldPackets::BattlePay::Purchase MakeShopPurchase(uint64 purchaseId, ShopProduct const& product, int32 status, int32 result, int64 timeCreated, uint32 points)
+// price: what this purchase really costs. It is not product.Price for a price that depends on the character (stack expansion):
+// the confirmation window showed the shop table's 5 while 10, 20 ... 80 were taken.
+WorldPackets::BattlePay::Purchase MakeShopPurchase(uint64 purchaseId, ShopProduct const& product, uint32 price, int32 status, int32 result, int64 timeCreated, uint32 points)
 {
     WorldPackets::BattlePay::Purchase purchase;
     purchase.PurchaseID = purchaseId;
     purchase.Status = status;
     purchase.ResultCode = result;
     purchase.ProductID = product.ID;
-    purchase.BasePrice = ShopPriceFixedPoint(product.Price);
-    purchase.UserPrice = ShopPriceFixedPoint(product.Price);
+    purchase.BasePrice = ShopPriceFixedPoint(price);
+    purchase.UserPrice = ShopPriceFixedPoint(price);
     purchase.TimeCreated = timeCreated;
     purchase.WalletName = Trinity::StringFormat("Игровые бонусы: {}", points);
     return purchase;
@@ -1034,7 +1036,7 @@ void WorldSession::StartShopPurchase(uint32 clientToken, uint32 productId, Objec
     SendPacket(response.Write());
 
     WorldPackets::BattlePay::PurchaseUpdate update;
-    update.Purchases.push_back(MakeShopPurchase(pending.PurchaseID, *product, ShopPurchaseStatusPending, 0, pending.TimeCreated, points));
+    update.Purchases.push_back(MakeShopPurchase(pending.PurchaseID, *product, shopPrice, ShopPurchaseStatusPending, 0, pending.TimeCreated, points));
     SendPacket(update.Write());
 
     WorldPackets::BattlePay::ConfirmPurchase confirm;
@@ -1065,7 +1067,7 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
         if (_player && confirmPurchaseResponse.ConfirmPurchase)
             ChatHandler(this).SendSysMessage("Магазин: это предложение больше недоступно.");
         WorldPackets::BattlePay::PurchaseUpdate update;
-        update.Purchases.push_back(MakeShopPurchase(pending.PurchaseID, gone, ShopPurchaseStatusFinished,
+        update.Purchases.push_back(MakeShopPurchase(pending.PurchaseID, gone, 0, ShopPurchaseStatusFinished,
             confirmPurchaseResponse.ConfirmPurchase ? ShopPurchaseResultError : 0, pending.TimeCreated, points));
         SendPacket(update.Write());
         SendShopProductList();
@@ -1183,10 +1185,11 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
     }
 
     WorldPackets::BattlePay::PurchaseUpdate update;
-    update.Purchases.push_back(MakeShopPurchase(pending.PurchaseID, *product, ShopPurchaseStatusFinished, result, pending.TimeCreated, points));
+    update.Purchases.push_back(MakeShopPurchase(pending.PurchaseID, *product, shopPrice, ShopPurchaseStatusFinished, result, pending.TimeCreated, points));
     SendPacket(update.Write());
 
-    if (listing)
+    // the open Store must show the next step's price at once: it kept the old one and the player bought step after step
+    if (listing || IsStackExpansionProduct(*product))
         SendShopProductList();
 
     // realm transfer done: the character service window's "complete" screen (one per purchase), and the character list without it
