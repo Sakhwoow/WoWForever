@@ -74,6 +74,7 @@ enum StormwindRendezvousData
     GOSSIP_ROWE_READY               = 9065,
     GOSSIP_ROWE_BUSY                = 9064,
     GOSSIP_ROWE_NOTHING             = 9063,
+    GOSSIP_ROWE_READY_TEXT          = 14388,    // broadcast text of the "Let Marshal Windsor know that I am ready." option
     GOSSIP_WINDSOR_MENU             = 5633,
     GOSSIP_WINDSOR_READY_TEXT       = 8256,     // broadcast text of the "I'm ready" option
 
@@ -158,6 +159,18 @@ static bool ClassicIsQuestDone(Player const* player, uint32 questId)
 {
     QuestStatus status = player->GetQuestStatus(questId);
     return status == QUEST_STATUS_COMPLETE || status == QUEST_STATUS_REWARDED;
+}
+
+// VMaNGOS ADD_GOSSIP_ITEM(broadcast text id): the localized BroadcastText when the client data has it
+static std::string ClassicWindsorGossipText(Player* player, uint32 broadcastTextId, char const* fallback)
+{
+    if (BroadcastTextEntry const* bct = sBroadcastTextStore.LookupEntry(broadcastTextId))
+    {
+        char const* text = DB2Manager::GetBroadcastTextValue(bct, player->GetSession()->GetSessionDbLocaleIndex(), player->GetGender());
+        if (text && *text)
+            return text;
+    }
+    return fallback;
 }
 
 /*
@@ -299,7 +312,8 @@ struct classic_npc_squire_rowe : public ScriptedAI
         {
             if (!m_bWindsorUp)
             {
-                AddGossipItemFor(player, GossipOptionNpc::None, "Let Marshal Windsor know that I am ready.", GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
+                // the client's own text (ruRU «Пусть маршал Виндзор знает, что я готов.»), not the English one hard-coded before
+                AddGossipItemFor(player, GossipOptionNpc::None, ClassicWindsorGossipText(player, GOSSIP_ROWE_READY_TEXT, "Let Marshal Windsor know that I am ready."), GOSSIP_SENDER_MAIN, GOSSIP_ACTION_INFO_DEF);
                 SendGossipMenuFor(player, GOSSIP_ROWE_READY, me->GetGUID());
             }
             else
@@ -410,18 +424,6 @@ static uint32 ClassicRandomGuardText()
         case 6: return 8183; // ...nerves of thorium.
     }
     return 8184; // A living legend...
-}
-
-// VMaNGOS ADD_GOSSIP_ITEM(broadcast text id): the localized BroadcastText when the client data has it
-static std::string ClassicWindsorGossipText(Player* player, uint32 broadcastTextId, char const* fallback)
-{
-    if (BroadcastTextEntry const* bct = sBroadcastTextStore.LookupEntry(broadcastTextId))
-    {
-        char const* text = DB2Manager::GetBroadcastTextValue(bct, player->GetSession()->GetSessionDbLocaleIndex(), player->GetGender());
-        if (text && *text)
-            return text;
-    }
-    return fallback;
 }
 
 // VMaNGOS: 1000 ms plus the walking time to a point (distance / walk speed)
