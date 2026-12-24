@@ -25,11 +25,12 @@ DELETE FROM `npc_vendor` WHERE `entry` IN (13418, 13430, 13431, 13434, 13436) AN
 DELETE FROM `npc_vendor` WHERE `entry` = 227853 AND `type` = 1 AND (`item`, `ExtendedCost`) IN (   (226405, 9083), (236414, 9077), (228121, 9084), (228175, 9078), (228176, 9078), (228189, 9080),   (232454, 9083), (232455, 9083), (232456, 9083), (232457, 9083));
 DELETE FROM `npc_vendor` WHERE `entry` = 15078 AND `item` = 274974 AND `ExtendedCost` = 11646;
 
--- 4. Spells live trainers do not teach (section 2 of 2026_12_11_30)
+-- 4. Spells live trainers do not teach (section 2 of 2026_12_11_30). Tiger's Fury 5217 is left out on purpose: it is the
+--    castable spell the core scripts, and the trainers are the only place a druid can learn it (independent check 25.12).
 DELETE FROM `trainer_spell` WHERE `SpellId` IN (1038, 25895, 19977, 19978, 19979, 25890);
 DELETE FROM `trainer_spell` WHERE `TrainerId` = 1 AND `SpellId` IN (3561, 3562, 3563, 3565, 3566, 3567, 10059, 11416, 11417, 11418, 11419, 11420);
 DELETE FROM `trainer_spell` WHERE `SpellId` IN (33389, 33392);
-DELETE FROM `trainer_spell` WHERE `SpellId` IN (27870, 27871, 1240770, 1240771, 1240772, 1240773, 1240774, 1238299, 1238300, 1326047, 1238073, 5217);
+DELETE FROM `trainer_spell` WHERE `SpellId` IN (27870, 27871, 1240770, 1240771, 1240772, 1240773, 1240774, 1238299, 1238300, 1326047, 1238073);
 
 -- 5. Trainer rows sniffed again with ReqLevel 0 (2026_10_22_00; every statement only touches ReqLevel = 0)
 UPDATE `trainer_spell` SET `ReqLevel` = 6 WHERE `TrainerId` = 10 AND `SpellId` = 332 AND `ReqLevel` = 0;
