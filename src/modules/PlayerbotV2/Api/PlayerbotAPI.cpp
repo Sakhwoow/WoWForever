@@ -1766,6 +1766,10 @@ static bool PathFailLogDue(uint64 bot_guid)
 Result API::move_to(float x, float y, float z, bool run, bool direct, bool drop, bool follow_drop, float max_walk)
 {
     if (!p_) return Result::Other;
+    // DrainIntents also reaches a bot that is between maps (far teleport, or an earlier intent of the same batch ported it): it is in no
+    // grid there, and the relocations below assert (PvE crash 2026-12-25 02:48, move_to -> TryBgDescentCrawl -> PlayerRelocation).
+    if (!p_->IsInWorld() || p_->IsBeingTeleportedFar())
+        return Result::Locked;
     if (p_->IsAlive())
         StandForMove(p_);
 
@@ -3910,7 +3914,7 @@ bool API::TrySwimLeg(float x, float y, float z, bool run)
 bool API::TryBgDescentCrawl(float x, float y, float z, bool run)
 {
     (void)run;
-    if (!p_ || !p_->InBattleground()) return false;
+    if (!p_ || !p_->IsInWorld() || p_->IsBeingTeleported() || !p_->InBattleground()) return false;
     Map* mm = p_->GetMap();
     if (!mm) return false;
 
@@ -8029,6 +8033,9 @@ uint32 OpenLockSpellFor(Player const* p, int32 lockIndex)
 Result API::use_game_object(ObjectGuid go_guid)
 {
     if (!p_) return Result::Other;
+    // Boarding and leaving a transport relocate the bot on its map; a bot between maps is on none (see move_to).
+    if (!p_->IsInWorld() || p_->IsBeingTeleportedFar())
+        return Result::Locked;
     // ---- Transport boarding / disembarking (ships, zeppelins, elevators) ----
     // A REAL player boards because the game client detects the transport
     // collision under it and sends a movement packet with the transport GUID;
