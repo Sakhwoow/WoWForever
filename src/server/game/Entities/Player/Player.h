@@ -1882,6 +1882,8 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         void GroupEventHappens(uint32 questId, WorldObject const* pEventObject);
         void ItemAddedQuestCheck(uint32 entry, uint32 count, Optional<bool> boundItemFlagRequirement = {}, bool* hadBoundItemObjective = nullptr);
         void ItemRemovedQuestCheck(uint32 entry, uint32 count);
+        // counts a looted item that is only a quest counter (QUEST_OBJECTIVE_FLAG_2_QUEST_BOUND_ITEM) and is never put in the bags
+        bool TakeQuestBoundLootItem(uint32 itemId, uint32 count);
         void KilledMonster(Creature const* creature);
         void KilledMonsterCredit(uint32 entry, ObjectGuid guid = ObjectGuid::Empty);
         void KilledPlayerCredit(ObjectGuid victimGuid);
