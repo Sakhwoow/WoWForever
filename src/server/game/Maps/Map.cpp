@@ -969,7 +969,12 @@ void Map::RemoveFromMap(T *obj, bool remove)
     if (!inWorld) // if was in world, RemoveFromWorld() called DestroyForNearbyPlayers()
         obj->UpdateObjectVisibilityOnDestroy();
 
-    obj->RemoveFromGrid();
+    // An object can already be out of the grid here, the same way a player can (see RemovePlayerFromMap). RemoveFromGrid() asserts
+    // on it and took the whole server down on 26.12.2026 while a Warsong Gulch map was emptying, so log it and carry on.
+    if (obj->IsInGrid())
+        obj->RemoveFromGrid();
+    else
+        TC_LOG_ERROR("maps", "Map::RemoveFromMap: {} (entry {}) is not in a grid of map {} (instance {})", obj->GetGUID().ToString(), obj->GetEntry(), GetId(), GetInstanceId());
 
     obj->ResetMap();
 
