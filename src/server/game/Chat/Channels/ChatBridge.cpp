@@ -210,7 +210,10 @@ namespace
         if (source != SOURCE_SYSTEM && (!_hiddenByAccount.empty() || !_hiddenByBnet.empty()))
             skip = [source](Player const* listener) { return IsHidden(listener, source); };
 
-        std::string const line = Line(label, labelColor, name, gm, body);
+        // src "keeper": the Keeper of Azeroth is shown by name only, without a source label (owner, 25.12.2026)
+        std::string const line = src == "keeper"
+            ? Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff5ec8ff[{}]|r|cffffc0c0: {}|r", name, body)
+            : Line(label, labelColor, name, gm, body);
 
         // one shared channel with cross-faction channels (ForTeam returns the same manager), else one per faction
         ChannelMgr* done = nullptr;
