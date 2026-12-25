@@ -19,9 +19,12 @@
 #include "AsyncCallbackProcessor.h"
 #include "Channel.h"
 #include "ChannelMgr.h"
+#include "ChatPackets.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
 #include "Log.h"
+#include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "RealmList.h"
 #include "Timer.h"
@@ -40,6 +43,16 @@ namespace
     IntervalTimer _pollTimer;
     bool _timerInit = false;
     bool _polling = false;
+    bool _pollingWhispers = false;
+
+    // The name the answers come from: one word, so that "/w Хранитель" works. The names are in reserved_name.
+    char const* const KEEPER_NAME = "Хранитель";
+
+    enum WhisperKind : uint8
+    {
+        WHISPER_TO_KEEPER     = 0,
+        WHISPER_NOT_DELIVERED = 1
+    };
 
     // The launcher chat settings of the player (acore_site.chat_profiles.src) also apply in the game. A source switched off there
     // is not delivered: VKontakte and Telegram by their own switches, launcher messages by the switch of this world ("pve" on PvE,
@@ -232,6 +245,72 @@ namespace
             }
         }
     }
+    void QueueWhisper(WhisperKind kind, uint64 guid, std::string name, uint8 level, uint8 team, std::string text)
+    {
+        CharacterDatabase.EscapeString(name);
+        CharacterDatabase.EscapeString(text);
+        CharacterDatabase.PExecute("INSERT INTO chat_whisper_out (kind, guid, name, level, team, message) VALUES ({}, {}, '{}', {}, {}, '{}')",
+            uint32(kind), guid, name, uint32(level), uint32(team), text);
+    }
+
+    // CHAT_MSG_WHISPER from the Keeper, or CHAT_MSG_WHISPER_INFORM ("To [...]") about the player's own line
+    void SendKeeperWhisper(Player const* player, ChatMsg type, std::string const& text)
+    {
+        WorldPackets::Chat::Chat packet;
+        packet.Initialize(type, LANG_UNIVERSAL, nullptr, nullptr, text);
+        packet.SenderName = KEEPER_NAME;
+        packet.TargetName = KEEPER_NAME;
+        packet.FakeSenderName = true;               // a name without a character behind it
+        player->SendDirectMessage(packet.Write());
+    }
+
+    void PollWhispers()
+    {
+        if (_pollingWhispers)
+            return;
+        _pollingWhispers = true;
+
+        _queries.AddCallback(CharacterDatabase.AsyncQuery(
+            Trinity::StringFormat("SELECT id, target, message FROM chat_whisper_in ORDER BY id LIMIT {}", MAX_ROWS_PER_POLL).c_str())
+            .WithCallback([](QueryResult result)
+        {
+            _pollingWhispers = false;
+            if (!result)
+                return;
+
+            uint64 lastId = 0;
+            do
+            {
+                Field* fields = result->Fetch();
+                lastId = fields[0].GetUInt64();
+                std::string target = fields[1].GetString();
+                std::string const body = Clean(fields[2].GetString(), 255);
+                if (body.empty() || !normalizePlayerName(target))
+                    continue;
+
+                if (Player const* player = ObjectAccessor::FindConnectedPlayerByName(target))
+                    SendKeeperWhisper(player, CHAT_MSG_WHISPER, body);
+                else
+                    QueueWhisper(WHISPER_NOT_DELIVERED, 0, target, 0, 0, body);
+            } while (result->NextRow());
+
+            CharacterDatabase.PExecute("DELETE FROM chat_whisper_in WHERE id <= {}", lastId);
+        }));
+    }
+}
+
+bool ChatBridge::WhisperKeeper(Player* sender, std::string const& target, std::string const& text)
+{
+    if (sender->GetSession()->IsBot() || !sConfigMgr->GetBoolDefault("Forever.ChatBridge.Enabled", false))
+        return false;
+
+    // "target" has passed normalizePlayerName: first letter upper case, the rest lower case
+    if (target != "Хранитель" && target != "Джарвис" && target != "Овчарка" && target != "Хранитель азерота")
+        return false;
+
+    QueueWhisper(WHISPER_TO_KEEPER, sender->GetGUID().GetCounter(), sender->GetName(), sender->GetLevel(), uint8(sender->GetTeamId()), text);
+    SendKeeperWhisper(sender, CHAT_MSG_WHISPER_INFORM, text);
+    return true;
 }
 
 void ChatBridge::Update(uint32 diff)
@@ -255,9 +334,12 @@ void ChatBridge::Update(uint32 diff)
         _timerInit = true;
     }
     _pollTimer.Update(diff);
-    if (!_pollTimer.Passed() || _polling)
+    if (!_pollTimer.Passed())
         return;
     _pollTimer.Reset();
+    PollWhispers();
+    if (_polling)
+        return;
     _polling = true;
 
     _queries.AddCallback(CharacterDatabase.AsyncQuery(

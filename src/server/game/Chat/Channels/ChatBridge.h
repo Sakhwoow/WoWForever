@@ -19,14 +19,21 @@
 #define TRINITY_CHAT_BRIDGE_H
 
 #include "Define.h"
+#include <string>
 
 // Launcher chat bridge, stage 2 (launcher -> game). The launcher chat service inserts rows into characters.chat_bridge_in
 // (sender, message); once a second the world reads them, deletes them and posts "[General] [<sender> (Launcher)]: <text>" to
 // everybody in the world-wide general channel (ChatChannels id 1) as SayAs (not a player, so it is never mirrored back).
 // Switched on with worldserver.conf Forever.ChatBridge.Enabled (the same key as stage 1, game -> launcher).
+class Player;
+
 namespace ChatBridge
 {
     TC_GAME_API void Update(uint32 diff);
+
+    // Whisper to the Keeper of Azeroth, a helper without a character: true if the name is his and the message was taken.
+    // Whispers go to characters.chat_whisper_out for the chat service, its answers come back through chat_whisper_in.
+    TC_GAME_API bool WhisperKeeper(Player* sender, std::string const& target, std::string const& text);
 }
 
 #endif
