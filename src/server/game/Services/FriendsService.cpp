@@ -1018,7 +1018,7 @@ void BattlenetPresence::OnLogin(WorldSession* session)
     });
 
     if (untagged)
-        ChatHandler(session).SendSysMessage("You have no BattleTag yet, so Battle.net friends can't whisper you. Pick one with .battletag <name>.");
+        ChatHandler(session).SendSysMessage("У вас ещё нет BattleTag, поэтому друзья Battle.net не могут добавить вас и написать вам. Заведите его командой .battletag и имя латиницей, например .battletag Omen, номер добавится сам.");
 }
 
 std::string BattlenetPresence::GetBattleTag(WorldSession const* session)
