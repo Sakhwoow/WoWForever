@@ -30,6 +30,8 @@
 #include "Timer.h"
 #include "Util.h"
 #include "WorldSession.h"
+#include <cstdlib>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 
@@ -172,6 +174,69 @@ namespace
         return out;
     }
 
+    // «Общий» can sit in a chat window of its own that shows no system messages (the player's saved chat settings). A system
+    // line would land in another window for such a player, so they get a channel message instead (owner, 26.12.2026).
+    bool KeepsGeneralApart(Player const* player)
+    {
+        std::istringstream settings(player->GetSession()->GetAccountData(PER_CHARACTER_CHAT_CACHE)->Data);
+        std::string const general = "Общий";
+        bool inWindow = false, inMessages = false, inChannels = false;
+        bool visible = false, hasGeneral = false, hasSystem = false;
+        bool apart = false, together = false;
+
+        for (std::string line; std::getline(settings, line); )
+        {
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                line.pop_back();
+
+            if (line.rfind("WINDOW ", 0) == 0)
+            {
+                inWindow = true;
+                inMessages = inChannels = visible = hasGeneral = hasSystem = false;
+            }
+            else if (!inWindow)
+                continue;
+            else if (line == "SHOWN 1" || (line.rfind("DOCKED ", 0) == 0 && line != "DOCKED 0"))
+                visible = true;
+            else if (line == "MESSAGES")
+                inMessages = true;
+            else if (line == "CHANNELS")
+                inChannels = true;
+            else if (line == "END")
+            {
+                if (inMessages || inChannels)
+                    inMessages = inChannels = false;
+                else
+                {
+                    inWindow = false;
+                    if (visible && hasGeneral)
+                        (hasSystem ? together : apart) = true;
+                }
+            }
+            else if (inMessages && line == "SYSTEM")
+                hasSystem = true;
+            else if (inChannels && (line == general || line == "General"))
+                hasGeneral = true;
+            else if (line.rfind("ZONECHANNELS ", 0) == 0 && (std::strtoull(line.c_str() + 13, nullptr, 10) & 1))
+                hasGeneral = true;
+        }
+
+        return apart && !together;
+    }
+
+    // The line of a message that did not come from the game: "[1. Общий][ВКонтакте] GM Name: text" (owner, 25.12.2026). A channel
+    // message cannot carry a label before the name (the client draws the name itself, in brackets), so the whole line is built
+    // here, in the colour of the General chat and with the labels of the launcher.
+    std::string Line(char const* label, char const* labelColor, std::string const& name, bool gm, std::string const& body)
+    {
+        std::string line = Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff{}[{}]|r ", labelColor, label);
+        if (gm)
+            line += "|cff5ec8ffGM " + name + ":|r |cffffc0c0" + body + "|r";
+        else
+            line += "|cffffc0c0" + name + ": " + body + "|r";
+        return line;
+    }
+
     void Post(std::string const& sender, std::string const& text, std::string const& src, bool gm)
     {
         // "vk:Name" and "tg:Name" come from the VKontakte and Telegram chats, src "forum" from the forum chat, everything else
@@ -210,9 +275,11 @@ namespace
         if (source != SOURCE_SYSTEM && (!_hiddenByAccount.empty() || !_hiddenByBnet.empty()))
             skip = [source](Player const* listener) { return IsHidden(listener, source); };
 
-        // A channel message, so it lands in the window where the player keeps General, whatever the chat windows are set to
-        // (owner, 26.12.2026). The client draws the channel and the name itself, so the source label opens the text.
         // src "keeper": the Keeper of Azeroth is shown by name only, without a source label (owner, 25.12.2026)
+        // from and message are the channel variant of the same line, for those who keep General in a window of its own.
+        std::string const line = src == "keeper"
+            ? Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff5ec8ff[{}]|r|cffffc0c0: {}|r", name, body)
+            : Line(label, labelColor, name, gm, body);
         std::string const from = gm ? "GM " + name : name;
         std::string const message = src == "keeper" ? body : Trinity::StringFormat("|cff{}[{}]|r {}", labelColor, label, body);
 
@@ -229,7 +296,10 @@ namespace
                 if (source == SOURCE_SYSTEM)
                     channel->SayAs(name + " (Лаунчер)", body, skip);
                 else
-                    channel->SayAs(from, message, skip);
+                {
+                    channel->SystemLine(line, [&skip](Player const* listener) { return (skip && skip(listener)) || KeepsGeneralApart(listener); });
+                    channel->SayAs(from, message, [&skip](Player const* listener) { return (skip && skip(listener)) || !KeepsGeneralApart(listener); });
+                }
             }
         }
     }
