@@ -307,6 +307,11 @@ public:
         void OnUnitDeath(Unit* unit) override
         {
             _encounterTracker.OnUnitDeath(unit);
+
+            // The encounter can already be DONE from a saved instance while the Well of Sorrow is alive again: then nothing ends the
+            // encounter and his stacking buff stays on the raid until death or logout (26.12.2026, dungeon persistence).
+            if (unit->GetEntry() == 259866)
+                DoRemoveAurasDueToSpellOnPlayers(1293537); // Overflowing Power
         }
 
         void Update(uint32 diff) override
