@@ -280,8 +280,11 @@ namespace
         std::string const line = src == "keeper"
             ? Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff5ec8ff[{}]|r|cffffc0c0: {}|r", name, body)
             : Line(label, labelColor, name, gm, body);
-        std::string const from = gm ? "GM " + name : name;
-        std::string const message = src == "keeper" ? body : Trinity::StringFormat("|cff{}[{}]|r {}", labelColor, label, body);
+        // The client draws the sender itself, in brackets, so the source takes the sender's place and the nick opens the
+        // text: "[1. Общий] [ВКонтакте]: GM Name: text" (owner, 26.12.2026: the source first, then the nick).
+        std::string const from = src == "keeper" ? name : std::string(label);
+        std::string const message = src == "keeper" ? body
+            : gm ? Trinity::StringFormat("|cff5ec8ffGM {}:|r {}", name, body) : name + ": " + body;
 
         // one shared channel with cross-faction channels (ForTeam returns the same manager), else one per faction
         ChannelMgr* done = nullptr;
