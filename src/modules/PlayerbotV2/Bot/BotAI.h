@@ -1487,6 +1487,14 @@ public:
     uint32     last_engage_shield_ms() const { return last_engage_shield_ms_; }
     void       note_engage(ObjectGuid g, uint32 ms, uint32 shield_ms = 8000)
     { last_engage_target_ = g; last_engage_at_ms_ = ms; last_engage_shield_ms_ = shield_ms; }
+    // A 5-man pull the tank has opened and not yet joined (idle:tank_pull_next): for kPullCommitMs it picks no other mob. Shorter
+    // than note_engage's 8 s shield, so a mob the tank never reaches still gives way to the next one.
+    static constexpr uint32 kPullCommitMs = 6000;
+    void       commit_pull(ObjectGuid g, uint32 ms) { pull_commit_ = g; pull_commit_ms_ = ms ? ms : 1u; }
+    ObjectGuid committed_pull(uint32 now_ms) const
+    {
+        return pull_commit_ms_ != 0 && now_ms - pull_commit_ms_ < kPullCommitMs ? pull_commit_ : ObjectGuid();
+    }
     // True while `g` is the most recently noted engage target AND its shield
     // window has not yet lapsed. Final-review fix (2026-07-03): the dungeon
     // pull-gate pick loops (idle:dungeon_focus_assist / idle:dungeon_dps_assist)
@@ -4414,6 +4422,8 @@ private:
     ObjectGuid     last_engage_target_;
     uint32         last_engage_at_ms_ = 0;
     uint32         last_engage_shield_ms_ = 8000;
+    ObjectGuid     pull_commit_;          // see commit_pull()
+    uint32         pull_commit_ms_ = 0;
     std::vector<ObjectGuid> chase_leashed_;   // see chase_leashed()
     uint32         chase_leashed_at_ms_ = 0;
     // Committed route-waypoint cursor + the map it belongs to (self-invalidates
