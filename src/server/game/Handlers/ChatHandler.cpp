@@ -18,6 +18,7 @@
 #include "WorldSession.h"
 #include "AccountMgr.h"
 #include "Channel.h"
+#include "ChatBridge.h"
 #include "ChannelMgr.h"
 #include "Chat.h"
 #include "ChatPackets.h"
@@ -323,6 +324,9 @@ ChatMessageResult WorldSession::HandleChatMessage(ChatMsg type, Language lang, s
                 }
 
                 receiver = ObjectAccessor::FindConnectedPlayerByName(extName.Name);
+                // the Keeper of Azeroth takes whispers although no character stands behind the name
+                if (!receiver && lang != LANG_ADDON && ChatBridge::WhisperKeeper(sender, extName.Name, msg))
+                    break;
             }
             if (!receiver || (lang != LANG_ADDON && !receiver->isAcceptWhispers() && receiver->GetSession()->HasPermission(rbac::RBAC_PERM_CAN_FILTER_WHISPERS) && !receiver->IsInWhisperWhiteList(sender->GetGUID())))
             {
