@@ -9917,7 +9917,7 @@ void Player::CastItemCombatSpell(DamageInfo const& damageInfo, Item* item, ItemT
         // Windfury Weapon (vMaNGOS, Player::CastItemCombatSpell): 20% on a melee hit to gain the rank's Windfury Attack, which adds the extra
         // attack and the attack power for it; never on the extra attack itself. Done here on the imbue's enchantment, not through the
         // enchantment's own spell, which Forever points at a dummy aura (Windfury Weapon 439431) with no script.
-        if (e_slot == TEMP_ENCHANTMENT_SLOT)
+        if (IsWeaponBuffEnchantmentSlot(e_slot))
         {
             if (uint32 windfuryAttack = ClassicWeaponImbue::WindfuryAttackForEnchant(enchant_id))
             {
@@ -9985,7 +9985,7 @@ void Player::CastItemCombatSpell(DamageInfo const& damageInfo, Item* item, ItemT
             ApplySpellMod(spellInfo, SpellModOp::ProcChance, chance);
 
             // Shiv has 100% chance to apply the poison
-            if (FindCurrentSpellBySpellId(5938) && e_slot == TEMP_ENCHANTMENT_SLOT)
+            if (FindCurrentSpellBySpellId(5938) && IsWeaponBuffEnchantmentSlot(e_slot))
                 chance = 100.0f;
 
             // Classic 1.60 (WoW Forever): Shadow Oil (enchant 25, Shadow Bolt 350026) procs at its 15% at most once every 10 s, a cooldown
@@ -10018,9 +10018,9 @@ void Player::CastItemCombatSpell(DamageInfo const& damageInfo, Item* item, ItemT
 
                 // Classic 1.60 poisons (vMaNGOS Player::CastItemCombatSpell): each application uses a charge, the last one removes the poison.
                 // 14113 Improved Poisons: "gives Poison applications a $m2% chance to not consume a charge" (effect 1, dummy).
-                if (e_slot == TEMP_ENCHANTMENT_SLOT)
+                if (IsWeaponBuffEnchantmentSlot(e_slot))
                 {
-                    uint32 const charges = item->GetEnchantmentCharges(TEMP_ENCHANTMENT_SLOT);
+                    uint32 const charges = item->GetEnchantmentCharges(EnchantmentSlot(e_slot));
                     if (!charges)
                         return;
 
@@ -10029,11 +10029,11 @@ void Player::CastItemCombatSpell(DamageInfo const& damageInfo, Item* item, ItemT
                             return;
 
                     if (charges > 1)
-                        item->SetEnchantmentCharges(TEMP_ENCHANTMENT_SLOT, charges - 1);
+                        item->SetEnchantmentCharges(EnchantmentSlot(e_slot), charges - 1);
                     else
                     {
-                        ApplyEnchantment(item, TEMP_ENCHANTMENT_SLOT, false);
-                        item->ClearEnchantment(TEMP_ENCHANTMENT_SLOT);
+                        ApplyEnchantment(item, EnchantmentSlot(e_slot), false);
+                        item->ClearEnchantment(EnchantmentSlot(e_slot));
                     }
                 }
             });

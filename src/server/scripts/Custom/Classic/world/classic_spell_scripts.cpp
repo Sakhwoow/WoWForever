@@ -3068,7 +3068,7 @@ class classic_spell_sha_windfury_weapon : public AuraScript
         Item* weapon = ClassicImbuedWeapon(aurEff, eventInfo);
         if (!weapon)
             return false;
-        uint32 const rank = GetRankSpell(weapon->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT));
+        uint32 const rank = GetRankSpell(weapon->GetEnchantmentId(IMBUE_ENCHANTMENT_SLOT));
         // the attacks it granted do not grant more
         return rank && GetTarget()->GetLastExtraAttackSpell() != rank;
     }
@@ -3077,7 +3077,7 @@ class classic_spell_sha_windfury_weapon : public AuraScript
     {
         PreventDefaultAction();
         if (Item* weapon = ClassicImbuedWeapon(aurEff, eventInfo))
-            if (uint32 rank = GetRankSpell(weapon->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT)))
+            if (uint32 rank = GetRankSpell(weapon->GetEnchantmentId(IMBUE_ENCHANTMENT_SLOT)))
                 GetTarget()->CastSpell(GetTarget(), rank, CastSpellExtraArgs(aurEff).SetCastItem(weapon));
     }
 

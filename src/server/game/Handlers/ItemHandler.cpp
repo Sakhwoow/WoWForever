@@ -1225,11 +1225,13 @@ void WorldSession::HandleCancelTempEnchantmentOpcode(WorldPackets::Item::CancelT
     if (!item)
         return;
 
-    if (!item->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT))
+    // the packet names only the equipment slot: the stone or oil goes first, the imbue on the next cancel
+    EnchantmentSlot const slot = item->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT) ? TEMP_ENCHANTMENT_SLOT : IMBUE_ENCHANTMENT_SLOT;
+    if (!item->GetEnchantmentId(slot))
         return;
 
-    GetPlayer()->ApplyEnchantment(item, TEMP_ENCHANTMENT_SLOT, false);
-    item->ClearEnchantment(TEMP_ENCHANTMENT_SLOT);
+    GetPlayer()->ApplyEnchantment(item, slot, false);
+    item->ClearEnchantment(slot);
 }
 
 void WorldSession::HandleGetItemPurchaseData(WorldPackets::Item::GetItemPurchaseData& packet)

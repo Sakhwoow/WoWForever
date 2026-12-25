@@ -52,6 +52,7 @@
 #include "World.h"
 #include "WorldSession.h"
 #include <sstream>
+#include <unordered_set>
 
 Item* NewItemOrBag(ItemTemplate const* proto)
 {
@@ -1123,6 +1124,8 @@ bool Item::LoadFromDB(ObjectGuid::LowType guid, ObjectGuid ownerGuid, Field* fie
             SetUpdateFieldValue(enchantmentField.ModifyValue(&UF::ItemEnchantment::Duration), Trinity::StringTo<uint32>(enchantmentTokens[i * MAX_ENCHANTMENT_OFFSET + 1]).value_or(0));
             SetUpdateFieldValue(enchantmentField.ModifyValue(&UF::ItemEnchantment::Charges), Trinity::StringTo<int16>(enchantmentTokens[i * MAX_ENCHANTMENT_OFFSET + 2]).value_or(0));
         }
+
+        MoveImbueToItsSlot();
     }
     m_randomBonusListId = fields[9].GetUInt32();
 
@@ -1145,6 +1148,40 @@ bool Item::LoadFromDB(ObjectGuid::LowType guid, ObjectGuid ownerGuid, Field* fie
     }
 
     return true;
+}
+
+// A poison or shaman imbue saved in the temporary slot (before the imbue had its own) goes to the imbue slot, so it does not stay
+// under a new one and the weapon is free for a stone or an oil.
+void Item::MoveImbueToItsSlot()
+{
+    uint32 const enchantId = GetEnchantmentId(TEMP_ENCHANTMENT_SLOT);
+    if (!enchantId || GetEnchantmentId(IMBUE_ENCHANTMENT_SLOT))
+        return;
+
+    static std::unordered_set<uint32> const imbues = []
+    {
+        std::unordered_set<uint32> ids;
+        sSpellMgr->ForEachSpellInfo([&ids](SpellInfo const* spellInfo)
+        {
+            for (SpellEffectInfo const& effect : spellInfo->GetEffects())
+                if (effect.IsEffect(SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY_2))
+                    ids.insert(uint32(effect.MiscValue));
+        });
+        return ids;
+    }();
+
+    if (!imbues.contains(enchantId))
+        return;
+
+    auto imbue = m_values.ModifyValue(&Item::m_itemData).ModifyValue(&UF::ItemData::Enchantment, IMBUE_ENCHANTMENT_SLOT);
+    SetUpdateFieldValue(imbue.ModifyValue(&UF::ItemEnchantment::ID), enchantId);
+    SetUpdateFieldValue(imbue.ModifyValue(&UF::ItemEnchantment::Duration), GetEnchantmentDuration(TEMP_ENCHANTMENT_SLOT));
+    SetUpdateFieldValue(imbue.ModifyValue(&UF::ItemEnchantment::Charges), GetEnchantmentCharges(TEMP_ENCHANTMENT_SLOT));
+
+    auto temporary = m_values.ModifyValue(&Item::m_itemData).ModifyValue(&UF::ItemData::Enchantment, TEMP_ENCHANTMENT_SLOT);
+    SetUpdateFieldValue(temporary.ModifyValue(&UF::ItemEnchantment::ID), 0);
+    SetUpdateFieldValue(temporary.ModifyValue(&UF::ItemEnchantment::Duration), 0);
+    SetUpdateFieldValue(temporary.ModifyValue(&UF::ItemEnchantment::Charges), 0);
 }
 
 void Item::LoadAdditionalDataFromDB(Player const* owner, ItemAdditionalLoadInfo* addionalData)
@@ -1581,7 +1618,7 @@ void Item::SetEnchantment(EnchantmentSlot slot, uint32 id, uint32 duration, uint
         return;
 
     Player* owner = GetOwner();
-    if (slot < MAX_INSPECTED_ENCHANTMENT_SLOT)
+    if (slot < MAX_INSPECTED_ENCHANTMENT_SLOT || slot == IMBUE_ENCHANTMENT_SLOT)
     {
         if (SpellItemEnchantmentEntry const* oldEnchant = sSpellItemEnchantmentStore.LookupEntry(GetEnchantmentId(slot)))
             if (!oldEnchant->GetFlags().HasFlag(SpellItemEnchantmentFlags::DoNotLog))
@@ -1600,7 +1637,7 @@ void Item::SetEnchantment(EnchantmentSlot slot, uint32 id, uint32 duration, uint
     SetUpdateFieldValue(enchantmentField.ModifyValue(&UF::ItemEnchantment::Duration), duration);
     SetUpdateFieldValue(enchantmentField.ModifyValue(&UF::ItemEnchantment::Charges), charges);
     SetState(ITEM_CHANGED, owner);
-    if (slot == TEMP_ENCHANTMENT_SLOT && owner)
+    if (IsWeaponBuffEnchantmentSlot(slot) && owner)
         owner->RefreshVisibleItemEnchantment(this, true);
 }
 
@@ -1635,7 +1672,7 @@ void Item::ClearEnchantment(EnchantmentSlot slot)
     SetUpdateFieldValue(enchantmentField.ModifyValue(&UF::ItemEnchantment::Inactive), 0);
     Player* owner = GetOwner();
     SetState(ITEM_CHANGED, owner);
-    if (slot == TEMP_ENCHANTMENT_SLOT && owner)
+    if (IsWeaponBuffEnchantmentSlot(slot) && owner)
         owner->RefreshVisibleItemEnchantment(this, true);
 }
 
@@ -2745,8 +2782,11 @@ uint16 Item::ResolveVisibleItemVisual(uint32 visibleEnchantmentId) const
         if (enchant->ItemVisual)
             return enchant->ItemVisual;
 
-    if (SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(GetEnchantmentId(TEMP_ENCHANTMENT_SLOT)))
-        return enchant->ItemVisual;
+    // the imbue's glow comes before the one of the temporary enchant beside it
+    for (EnchantmentSlot slot : { IMBUE_ENCHANTMENT_SLOT, TEMP_ENCHANTMENT_SLOT })
+        if (SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(GetEnchantmentId(slot)))
+            if (enchant->ItemVisual)
+                return enchant->ItemVisual;
 
     return 0;
 }
