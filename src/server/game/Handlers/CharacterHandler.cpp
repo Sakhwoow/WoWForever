@@ -1522,7 +1522,10 @@ void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreen
         // after every loading screen (a teleport, a portal, an instance or battleground), not only at login, and #513's fresh time
         // was sent only at login. The same send once the loading screen is gone: SendAccountDataTimes gives the saved bindings a
         // fresh time, the client downloads them and keeps them over the preset.
-        SendAccountDataTimes(_player->GetGUID(), ALL_ACCOUNT_DATA_CACHE_MASK);
+        // Only the two bindings types: with all of them, Edit Mode layouts piled up as copies of each other (up to the 1 MiB account
+        // data limit). The copies appeared after this send was added; the likely reason is that the client downloads the layouts
+        // again and appends them to the ones it already has. The other types go out as 0.
+        SendAccountDataTimes(_player->GetGUID(), (1 << GLOBAL_BINDINGS_CACHE) | (1 << PER_CHARACTER_BINDINGS_CACHE));
 
         // Message of the day (worldserver.conf Motd, .server set motd), once per login, as system messages: the client shows those
         // (it showed nothing of SMSG_MOTD sent during the login)
