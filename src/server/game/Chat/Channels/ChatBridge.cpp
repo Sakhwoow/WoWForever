@@ -172,19 +172,6 @@ namespace
         return out;
     }
 
-    // The line of a message that did not come from the game: "[1. Общий][ВКонтакте] GM Name: text" (owner, 25.12.2026). A channel
-    // message cannot carry a label before the name (the client draws the name itself, in brackets), so the whole line is built
-    // here, in the colour of the General chat and with the labels of the launcher.
-    std::string Line(char const* label, char const* labelColor, std::string const& name, bool gm, std::string const& body)
-    {
-        std::string line = Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff{}[{}]|r ", labelColor, label);
-        if (gm)
-            line += "|cff5ec8ffGM " + name + ":|r |cffffc0c0" + body + "|r";
-        else
-            line += "|cffffc0c0" + name + ": " + body + "|r";
-        return line;
-    }
-
     void Post(std::string const& sender, std::string const& text, std::string const& src, bool gm)
     {
         // "vk:Name" and "tg:Name" come from the VKontakte and Telegram chats, src "forum" from the forum chat, everything else
@@ -223,10 +210,11 @@ namespace
         if (source != SOURCE_SYSTEM && (!_hiddenByAccount.empty() || !_hiddenByBnet.empty()))
             skip = [source](Player const* listener) { return IsHidden(listener, source); };
 
+        // A channel message, so it lands in the window where the player keeps General, whatever the chat windows are set to
+        // (owner, 26.12.2026). The client draws the channel and the name itself, so the source label opens the text.
         // src "keeper": the Keeper of Azeroth is shown by name only, without a source label (owner, 25.12.2026)
-        std::string const line = src == "keeper"
-            ? Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff5ec8ff[{}]|r|cffffc0c0: {}|r", name, body)
-            : Line(label, labelColor, name, gm, body);
+        std::string const from = gm ? "GM " + name : name;
+        std::string const message = src == "keeper" ? body : Trinity::StringFormat("|cff{}[{}]|r {}", labelColor, label, body);
 
         // one shared channel with cross-faction channels (ForTeam returns the same manager), else one per faction
         ChannelMgr* done = nullptr;
@@ -241,7 +229,7 @@ namespace
                 if (source == SOURCE_SYSTEM)
                     channel->SayAs(name + " (Лаунчер)", body, skip);
                 else
-                    channel->SystemLine(line, skip);
+                    channel->SayAs(from, message, skip);
             }
         }
     }

@@ -220,8 +220,6 @@ class TC_GAME_API Channel
         void Say(ObjectGuid const& guid, uint32 lang, std::function<std::string const&(Player const* listener)> const& textFor) const;
         // not a player: the Discord bot (DiscordChannel), the launcher chat bridge (which leaves out members `skip` says true for)
         void SayAs(std::string const& senderName, std::string const& what, std::function<bool(Player const* listener)> const& skip = nullptr) const;
-        // a ready line shown to the members of the channel as a system message: the chat bridge draws its own "[channel][source] name:"
-        void SystemLine(std::string const& line, std::function<bool(Player const* listener)> const& skip = nullptr) const;
         void AddonSay(ObjectGuid const& guid, std::string const& prefix, std::string const& what, bool isLogged) const;
         void DeclineInvite(Player const* player);
         void Invite(Player const* player, std::string const& newp);
