@@ -13586,6 +13586,26 @@ bool DungeonDispatch(BotSnapshotView const& s, BotAI& ai,
                 // dungeon pull. The bots never set marks themselves, so every icon on a mob is the owner's call.
                 const bool dungeon_flow_pull = s.is_in_dungeon() && Services::Config().behavior_dungeon_flow();
                 float bx, by, bz; s.position(bx, by, bz);
+                // A pull still on its way: the tank has opened on a mob that has not joined the fight yet. The engage shield below
+                // keeps that mob out of the pick, so the next tick took the next nearest mob, often of another pack, then the first
+                // again (Hall of Thanes 2026-12-22 06:16: a lone summoner, a second summoner's group and a looter pack within 2 s).
+                // The owner's order or kill mark on another mob still goes first.
+                if (s.is_in_dungeon() && !s.is_in_raid())
+                {
+                    ObjectGuid const pulled = ai.committed_pull(now_ms);
+                    bool const dropped = pulled.IsEmpty() || ai.start_attack_recently_refused(pulled.GetCounter(), now_ms) ||
+                        (pulled == ai.last_engage_target() && ai.last_engage_shield_ms() > 8000) ||   // the opener gave it up
+                        (ai.owner_command() == BotAI::OwnerCommand::Engage && ai.owner_target() != pulled) ||
+                        (g.exists() && !g.leader_is_bot() && !g.explicit_kill_mark().IsEmpty() && g.explicit_kill_mark() != pulled);
+                    if (!dropped)
+                        for (auto const& u : s.raw().combat.nearby_enemies)
+                        {
+                            if (u.guid != pulled || u.hp <= 0 || u.untargetable || u.is_pacified) continue;
+                            if (s.victim() != pulled && !emit.start_attack(pulled)) break;
+                            ai.set_last_rule_fired("idle:tank_pull_next");
+                            return true;
+                        }
+                }
                 // The sheep is killed last: a member's crowd-controlled mob whose pack is dead (no other mob engaged with the group,
                 // no idle mob within 20 y of it that the pull would wake) is pulled like an idle mob (HeldMobOfTheGroup).
                 NearbyUnit const* held_last = s.is_in_dungeon() && !s.is_in_raid() ? HeldMobOfTheGroup(s, g) : nullptr;
@@ -14020,6 +14040,8 @@ bool DungeonDispatch(BotSnapshotView const& s, BotAI& ai,
                     if (!emit.start_attack(best->guid))
                         return false;
                     ai.note_engage(best->guid, now_ms);
+                    if (s.is_in_dungeon() && !s.is_in_raid())
+                        ai.commit_pull(best->guid, now_ms);
                     if (s.is_in_raid() || s.is_in_dungeon())   // a dungeon pull logs its size too: deadmines_full run 12 lost the tank to 3 mobs at once
                     {
                         // Pack the pull brings: idle mobs within 15y of the
