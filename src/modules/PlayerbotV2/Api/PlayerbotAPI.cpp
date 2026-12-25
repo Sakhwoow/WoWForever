@@ -12762,7 +12762,7 @@ API::StarterPetResult API::grant_starter_hunter_pet(uint32 entry)
     // Player::SaveToDB unsummons the pet, which then saves summonedPetNumber=0 and the pet is never resummoned on the
     // next login.
     if (CharmInfo const* ci = pet->GetCharmInfo())
-        CharacterDatabase.DirectPExecute("UPDATE characters SET summonedPetNumber = {} WHERE guid = {}",
+        CharacterDatabase.PExecute("UPDATE characters SET summonedPetNumber = {} WHERE guid = {}",
             ci->GetPetNumber(), p_->GetGUID().GetCounter());
     TC_LOG_INFO("playerbot.api", "[API::starter_pet] {} (L{}) tamed a pet: entry {}", p_->GetName(), uint32(p_->GetLevel()), entry);
     return StarterPetResult::Tamed;

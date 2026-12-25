@@ -170,8 +170,8 @@ private:
     static bool PayBot(uint64 bot_low, uint64 copper, char const* reason);
 
     // DB writers (CharacterDatabase hosts the playerbot_v2 schema). All run on
-    // the world thread; they use DirectPExecute so the row is durable before
-    // the next transition can read it back on reload.
+    // the world thread; they queue the write (PExecute) so a slow database never
+    // stalls the world; rows are only read back at the next startup.
     static void DbInsertReturningId(CraftOrder& o);
     static void DbUpdateClaim(uint64 id, uint64 crafter_low, uint32 claimed_unix);
     static void DbUpdateStatus(uint64 id, CraftOrderStatus status);

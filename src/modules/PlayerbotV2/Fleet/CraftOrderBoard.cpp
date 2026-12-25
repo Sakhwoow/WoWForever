@@ -76,10 +76,12 @@ bool CraftOrderBoard::PayBot(uint64 bot_low, uint64 copper, char const* reason)
     return true;
 }
 
+// Writes are queued, not Direct: a stalled database (inserts of up to 17 s on the shared host) froze the whole world
+// inside PostOrder. One CharacterDatabase worker thread keeps insert, claim and delete in order.
 void CraftOrderBoard::DbInsertReturningId(CraftOrder& o)
 {
     // claimed_at left NULL on insert (always Open at post time).
-    CharacterDatabase.DirectPExecute(
+    CharacterDatabase.PExecute(
         "INSERT INTO bot_craft_orders "
         "(id, requester_low, crafter_low, spell_id, item_entry, quantity, "
         " payment_copper, status, created_at, claimed_at) "
@@ -90,7 +92,7 @@ void CraftOrderBoard::DbInsertReturningId(CraftOrder& o)
 
 void CraftOrderBoard::DbUpdateClaim(uint64 id, uint64 crafter_low, uint32 /*claimed_unix*/)
 {
-    CharacterDatabase.DirectPExecute(
+    CharacterDatabase.PExecute(
         "UPDATE bot_craft_orders SET crafter_low = {}, status = {}, "
         "claimed_at = CURRENT_TIMESTAMP WHERE id = {}",
         crafter_low, static_cast<uint32>(CraftOrderStatus::Claimed), id);
@@ -98,14 +100,14 @@ void CraftOrderBoard::DbUpdateClaim(uint64 id, uint64 crafter_low, uint32 /*clai
 
 void CraftOrderBoard::DbUpdateStatus(uint64 id, CraftOrderStatus status)
 {
-    CharacterDatabase.DirectPExecute(
+    CharacterDatabase.PExecute(
         "UPDATE bot_craft_orders SET status = {} WHERE id = {}",
         static_cast<uint32>(status), id);
 }
 
 void CraftOrderBoard::DbDelete(uint64 id)
 {
-    CharacterDatabase.DirectPExecute(
+    CharacterDatabase.PExecute(
         "DELETE FROM bot_craft_orders WHERE id = {}", id);
 }
 
