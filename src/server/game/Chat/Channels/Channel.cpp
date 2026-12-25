@@ -888,6 +888,21 @@ void Channel::SayAs(std::string const& senderName, std::string const& what, std:
                 localizer(player);
 }
 
+void Channel::SystemLine(std::string const& line, std::function<bool(Player const* listener)> const& skip) const
+{
+    if (line.empty())
+        return;
+
+    WorldPackets::Chat::Chat packet;
+    packet.Initialize(CHAT_MSG_SYSTEM, LANG_UNIVERSAL, nullptr, nullptr, line);
+    WorldPacket const* data = packet.Write();
+
+    for (PlayerContainer::value_type const& i : _playersStore)
+        if (Player* player = ObjectAccessor::FindConnectedPlayer(i.first))
+            if (!skip || !skip(player))
+                player->SendDirectMessage(data);
+}
+
 void Channel::AddonSay(ObjectGuid const& guid, std::string const& prefix, std::string const& what, bool isLogged) const
 {
     if (what.empty())
