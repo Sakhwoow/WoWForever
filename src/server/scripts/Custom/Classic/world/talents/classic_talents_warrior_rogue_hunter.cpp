@@ -1297,7 +1297,7 @@ class classic_spell_rog_offhand_poison : public SpellScript
         if (!offHand)
             return;
 
-        SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(offHand->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT));
+        SpellItemEnchantmentEntry const* enchant = sSpellItemEnchantmentStore.LookupEntry(offHand->GetEnchantmentId(IMBUE_ENCHANTMENT_SLOT));
         if (!enchant)
             return;
 

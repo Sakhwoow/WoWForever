@@ -1863,9 +1863,9 @@ void Spell::EffectSummonChangeItem()
     if (!pNewItem)
         return;
 
-    for (uint8 j = PERM_ENCHANTMENT_SLOT; j <= TEMP_ENCHANTMENT_SLOT; ++j)
-        if (m_CastItem->GetEnchantmentId(EnchantmentSlot(j)))
-            pNewItem->SetEnchantment(EnchantmentSlot(j), m_CastItem->GetEnchantmentId(EnchantmentSlot(j)), m_CastItem->GetEnchantmentDuration(EnchantmentSlot(j)), m_CastItem->GetEnchantmentCharges(EnchantmentSlot(j)));
+    for (EnchantmentSlot j : { PERM_ENCHANTMENT_SLOT, TEMP_ENCHANTMENT_SLOT, IMBUE_ENCHANTMENT_SLOT })
+        if (m_CastItem->GetEnchantmentId(j))
+            pNewItem->SetEnchantment(j, m_CastItem->GetEnchantmentId(j), m_CastItem->GetEnchantmentDuration(j), m_CastItem->GetEnchantmentCharges(j));
 
     if (*m_CastItem->m_itemData->Durability < *m_CastItem->m_itemData->MaxDurability)
     {
@@ -2739,13 +2739,16 @@ void Spell::EffectEnchantItemTmp()
             item_owner->GetName(), item_owner->GetSession()->GetAccountId());
     }
 
-    // remove old enchanting before applying new if equipped
-    item_owner->ApplyEnchantment(itemTarget, TEMP_ENCHANTMENT_SLOT, false);
+    // Classic 1.60: an imbue (poison, shaman imbue) and a temporary enchant (stone, oil, lure) have their own slots and stay side by side
+    EnchantmentSlot const slot = effectInfo->IsEffect(SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY_2) ? IMBUE_ENCHANTMENT_SLOT : TEMP_ENCHANTMENT_SLOT;
 
-    itemTarget->SetEnchantment(TEMP_ENCHANTMENT_SLOT, enchant_id, duration * 1000, charges, m_caster->GetGUID());
+    // remove old enchanting before applying new if equipped
+    item_owner->ApplyEnchantment(itemTarget, slot, false);
+
+    itemTarget->SetEnchantment(slot, enchant_id, duration * 1000, charges, m_caster->GetGUID());
 
     // add new enchanting if equipped
-    item_owner->ApplyEnchantment(itemTarget, TEMP_ENCHANTMENT_SLOT, true);
+    item_owner->ApplyEnchantment(itemTarget, slot, true);
 }
 
 void Spell::EffectTameCreature()

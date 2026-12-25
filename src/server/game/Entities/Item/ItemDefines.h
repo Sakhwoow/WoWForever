@@ -210,6 +210,17 @@ enum EnchantmentSlot : uint16
     MAX_ENCHANTMENT_SLOT            = 13
 };
 
+// Classic 1.60 (WoW Forever): a weapon holds an imbue (poison, shaman imbue, firestone: SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY_2) and a
+// temporary enchant (sharpening stone, weightstone, oil, lure: SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY) at once. Official 1.60.1 sniffs
+// report the imbue in slot 8 and the temporary enchant in slot 1 (SMSG_ENCHANTMENT_LOG). Retail's random property slots start at 8
+// and are not used by this core.
+inline constexpr EnchantmentSlot IMBUE_ENCHANTMENT_SLOT = PROP_ENCHANTMENT_SLOT_0;
+
+inline constexpr bool IsWeaponBuffEnchantmentSlot(uint32 slot)
+{
+    return slot == TEMP_ENCHANTMENT_SLOT || slot == IMBUE_ENCHANTMENT_SLOT;
+}
+
 #define MAX_VISIBLE_ITEM_OFFSET       2                     // 2 fields per visible item (entry+enchantment)
 
 enum ItemVendorType
