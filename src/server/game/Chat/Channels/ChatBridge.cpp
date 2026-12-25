@@ -159,25 +159,49 @@ namespace
         return out;
     }
 
-    void Post(std::string const& sender, std::string const& text)
+    // The line of a message that did not come from the game: "[1. Общий][ВКонтакте] GM Name: text" (owner, 25.12.2026). A channel
+    // message cannot carry a label before the name (the client draws the name itself, in brackets), so the whole line is built
+    // here, in the colour of the General chat and with the labels of the launcher.
+    std::string Line(char const* label, char const* labelColor, std::string const& name, bool gm, std::string const& body)
     {
-        // a sender written as "vk:Name" comes from the VKontakte chat (chat service, 21.12.2026): shown as "Name (ВК)" instead of "(Лаунчер)"
+        std::string line = Trinity::StringFormat("|cffffc0c0[1. Общий]|r|cff{}[{}]|r ", labelColor, label);
+        if (gm)
+            line += "|cff5ec8ffGM " + name + ":|r |cffffc0c0" + body + "|r";
+        else
+            line += "|cffffc0c0" + name + ": " + body + "|r";
+        return line;
+    }
+
+    void Post(std::string const& sender, std::string const& text, std::string const& src, bool gm)
+    {
+        // "vk:Name" and "tg:Name" come from the VKontakte and Telegram chats, src "forum" from the forum chat, everything else
+        // from the launcher. Announcements of the server ("СЕРВЕР") stay a channel message.
         std::string who = sender;
-        std::string tag = " (Лаунчер)";
+        char const* label = "Лаунчер";
+        char const* labelColor = "ffd100";
         BridgeSource source = who == "СЕРВЕР" ? SOURCE_SYSTEM : SOURCE_LAUNCHER;
         if (who.compare(0, 3, "vk:") == 0)
         {
             who.erase(0, 3);
-            tag = " (ВК)";
+            label = "ВКонтакте";
+            labelColor = "7ba3d6";
             source = SOURCE_VK;
         }
         else if (who.compare(0, 3, "tg:") == 0)   // Telegram group (bridge on the owner's PC, 21.12.2026)
         {
             who.erase(0, 3);
-            tag = " (ТГ)";
+            label = "Telegram";
+            labelColor = "2aabee";
             source = SOURCE_TG;
         }
-        std::string const name = Clean(who, 20) + tag;
+        else if (src == "forum")   // hidden together with the launcher messages: players have no switch of its own for the forum
+        {
+            label = "Форум";
+            labelColor = "ff9f40";
+        }
+        std::string name = Clean(who, 20);
+        if (gm && name.compare(0, 3, "GM ") == 0)
+            name.erase(0, 3);
         std::string const body = Clean(text, 255);
         if (body.empty())
             return;
@@ -185,6 +209,8 @@ namespace
         std::function<bool(Player const*)> skip;
         if (source != SOURCE_SYSTEM && (!_hiddenByAccount.empty() || !_hiddenByBnet.empty()))
             skip = [source](Player const* listener) { return IsHidden(listener, source); };
+
+        std::string const line = Line(label, labelColor, name, gm, body);
 
         // one shared channel with cross-faction channels (ForTeam returns the same manager), else one per faction
         ChannelMgr* done = nullptr;
@@ -195,7 +221,12 @@ namespace
                 continue;
             done = mgr;
             if (Channel* channel = mgr->FindSystemChannel(BRIDGE_CHANNEL_ID))
-                channel->SayAs(name, body, skip);
+            {
+                if (source == SOURCE_SYSTEM)
+                    channel->SayAs(name + " (Лаунчер)", body, skip);
+                else
+                    channel->SystemLine(line, skip);
+            }
         }
     }
 }
@@ -227,7 +258,7 @@ void ChatBridge::Update(uint32 diff)
     _polling = true;
 
     _queries.AddCallback(CharacterDatabase.AsyncQuery(
-        Trinity::StringFormat("SELECT id, sender, message FROM chat_bridge_in ORDER BY id LIMIT {}", MAX_ROWS_PER_POLL).c_str())
+        Trinity::StringFormat("SELECT id, sender, message, src, gm FROM chat_bridge_in ORDER BY id LIMIT {}", MAX_ROWS_PER_POLL).c_str())
         .WithCallback([](QueryResult result)
     {
         _polling = false;
@@ -239,7 +270,7 @@ void ChatBridge::Update(uint32 diff)
         {
             Field* fields = result->Fetch();
             lastId = fields[0].GetUInt64();
-            Post(fields[1].GetString(), fields[2].GetString());
+            Post(fields[1].GetString(), fields[2].GetString(), fields[3].GetString(), fields[4].GetUInt8() != 0);
         } while (result->NextRow());
 
         // the rows are gone as soon as they are posted (a world restart between the two loses at most one second of messages)
