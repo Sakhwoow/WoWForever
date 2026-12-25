@@ -95,6 +95,9 @@ redistributing. Source files of the module do not carry per-file headers; this n
 - French quest text in `sql/custom/world/2026_11_15_98_world_forever_quest_locale_frFR_wowhead.sql`: from Wowhead's WoW Forever
   database (www.wowhead.com/forever), French pages, collected and shared by Ashendris (Mizuka). Changed: compared with our world and
   only the fields we lacked or that differ from live were written.
+- Russian titles and objective lines of some quests in `sql/custom/world/2026_12_25_99_world_forever_zz_quest_page_texts_ruru.sql`:
+  Questie (Questie team, Questie/QuestieDB, GPL-3.0), l10n/Forever ruRU lookups, and Wowhead's WoW Forever quest tooltips
+  (www.wowhead.com/forever). Changed: only the fields we lacked were written; the other Russian texts in that file are from our own databases.
 - Quest givers, drops and vendor items in `sql/custom/world/2026_11_13_91_world_forever_everlake_data.sql` and
   `2026_11_15_97_world_forever_everlake_data_1115.sql`, `2026_11_16_97_world_forever_everlake_data_1116.sql`,
   `2026_11_17_97_world_forever_everlake_data_1117.sql`, `2026_11_19_98_world_forever_everlake_data_1119.sql` (with Everlake's fixes for
