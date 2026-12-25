@@ -760,7 +760,7 @@ void Channel::Say(ObjectGuid const& guid, std::string const& what, uint32 lang) 
         bridge->setUInt8(5, player->GetClass());
         bridge->setUInt8(6, uint8(player->GetTeamId()));
         bridge->setUInt8(7, player->GetLevel());
-        bridge->setString(8, what.substr(0, 255));
+        bridge->setString(8, what);   // игра принимает до 511 байт со ссылками, колонка varchar(511): не резать
         CharacterDatabase.Execute(bridge);
     }
 
