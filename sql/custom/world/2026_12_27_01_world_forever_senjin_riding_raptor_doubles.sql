@@ -1,0 +1,14 @@
+-- Заявка #249 (Forever PvE): у загона Сен'джин ездовые ящеры стоят по двое на точку.
+-- Причина: старые ящеры из baseline (VerifiedBuild 0) остались под снифовыми из 2026_10_03_00_world_forever_sniff_maps.sql.
+-- Пары (та же модель, расстояние до 0,3 ярда):
+--   20006407 Emerald Raptor 12346 (display 4806)    под 21200603 Emerald Riding Raptor 267291 (4806)
+--   20006406 Turquoise Raptor 12349 (display 6472)  под 21200604 Turquoise Riding Raptor 267297 (6472)
+--   20006408 Violet Raptor 12350 (display 6473)     под 21200605 Violet Riding Raptor 267298 (6473)
+-- Снифовые нужны заданию 96989 «Your First Riding Raptor» (цели 267291/267297/267298, у них npcflag 1), старые без функций.
+-- У удаляемых нет creature_addon, пулов, событий, строя, smart_scripts по guid, linked_respawn, spawn_group (проверено 27.12).
+-- Откат:
+-- INSERT INTO `creature` (`guid`,`id`,`map`,`zoneId`,`areaId`,`spawnDifficulties`,`phaseUseFlags`,`PhaseId`,`PhaseGroup`,`terrainSwapMap`,`modelid`,`equipment_id`,`position_x`,`position_y`,`position_z`,`orientation`,`spawntimesecs`,`wander_distance`,`currentwaypoint`,`curHealthPct`,`MovementType`,`npcflag`,`unit_flags`,`unit_flags2`,`unit_flags3`,`ScriptName`,`StringId`,`VerifiedBuild`) VALUES
+-- (20006406,12349,1,0,0,'0',0,0,0,-1,0,0,-845.084,-4880,20.6724,2.46091,180,0,0,NULL,0,NULL,NULL,NULL,NULL,'',NULL,0),
+-- (20006407,12346,1,0,0,'0',0,0,0,-1,0,0,-860.494,-4881.54,21.8775,1.55334,180,0,0,NULL,0,NULL,NULL,NULL,NULL,'',NULL,0),
+-- (20006408,12350,1,0,0,'0',0,0,0,-1,0,0,-862.748,-4878.5,20.6181,0.610865,180,0,0,NULL,0,NULL,NULL,NULL,NULL,'',NULL,0);
+DELETE FROM `creature` WHERE `guid` IN (20006406,20006407,20006408) AND `id` IN (12346,12349,12350) AND `map`=1 AND `VerifiedBuild`=0;
