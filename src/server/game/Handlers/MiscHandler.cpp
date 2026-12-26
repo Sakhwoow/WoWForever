@@ -811,6 +811,15 @@ void WorldSession::HandleUpdateAccountData(WorldPackets::ClientConfig::UserClien
     if (packet.DataType >= NUM_ACCOUNT_DATA_TYPES)
         return;
 
+    // #198 diagnostics (temporary; ERROR level only because Logger.root=5 hides WARN and INFO): an Edit Mode layouts upload (types 13 and 14) against what is stored
+    if (packet.DataType == GLOBAL_EDIT_MODE_CACHE || packet.DataType == PER_CHARACTER_EDIT_MODE_CACHE)
+    {
+        AccountData const* stored = GetAccountData(AccountDataType(packet.DataType));
+        TC_LOG_ERROR("network", "EMDIAG upload: account {}, build {}, type {}, client time {}, size {}, stored time {}, stored size {}, in world {}",
+            GetAccountId(), GetClientBuild(), packet.DataType, packet.Time.AsUnderlyingType(), packet.Size, stored->Time, stored->Data.size(),
+            _player && _player->IsInWorld() ? 1 : 0);
+    }
+
     if (packet.Size == 0)                               // erase
     {
         SetAccountData(AccountDataType(packet.DataType), 0, "");
@@ -863,6 +872,11 @@ void WorldSession::HandleRequestAccountData(WorldPackets::ClientConfig::RequestA
         return;
 
     AccountData const* adata = GetAccountData(AccountDataType(request.DataType));
+
+    // #198 diagnostics (temporary; ERROR level only because Logger.root=5 hides WARN and INFO): the client downloads its Edit Mode layouts (types 13 and 14)
+    if (request.DataType == GLOBAL_EDIT_MODE_CACHE || request.DataType == PER_CHARACTER_EDIT_MODE_CACHE)
+        TC_LOG_ERROR("network", "EMDIAG download: account {}, build {}, type {}, stored time {}, stored size {}, in world {}",
+            GetAccountId(), GetClientBuild(), request.DataType, adata->Time, adata->Data.size(), _player && _player->IsInWorld() ? 1 : 0);
 
     WorldPackets::ClientConfig::UpdateAccountData data;
     data.Player = _player ? _player->GetGUID() : ObjectGuid::Empty;
