@@ -609,6 +609,17 @@ DetectPosCollision = 1
 CheckGameObjectLoS = 1
 
 #
+#    CheckTerrainLoS
+#        Description: Forever (HC #263). Include the ground relief (hills, dunes) in line of sight checks
+#                     of spells, aggro, melee and chasing. Without it a caster on a hill hits a player
+#                     standing behind the hill. Not used inside dungeons and raids, nor by pathfinding.
+#                     Read once at start, a world restart is needed to change it.
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled, about 20-48 heightmap lookups per check at 6-100 yards)
+
+CheckTerrainLoS = 0
+
+#
 #    UpdateUptimeInterval
 #        Description: Update realm uptime period (in minutes).
 #        Default:     10 - (10 minutes)
