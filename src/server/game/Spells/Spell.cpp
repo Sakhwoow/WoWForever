@@ -4795,6 +4795,12 @@ void Spell::SendMountResult(MountResult result)
     if (caster->IsLoading())  // don't send mount results at loading time
         return;
 
+    // Diagnostics for ticket #253 (a shaman in Ghost Wolf pressed the mount button on a ship and fell off it): was the mount cast refused here?
+    if (TransportBase const* transport = caster->GetTransport())
+        TC_LOG_INFO("playerbot.v2", "[mount_refused] {} on transport {}: spell {} result {} form {} mounted {} in water {} falling {}",
+                    caster->GetName(), transport->GetTransportGUID().GetEntry(), m_spellInfo->Id, uint32(AsUnderlyingType(result)),
+                    uint32(caster->GetShapeshiftForm()), caster->IsMounted(), caster->IsInWater(), caster->IsFalling());
+
     WorldPackets::Spells::MountResult packet;
     packet.Result = AsUnderlyingType(result);
     caster->SendDirectMessage(packet.Write());

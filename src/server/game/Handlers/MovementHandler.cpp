@@ -650,7 +650,18 @@ void WorldSession::HandleMovementOpcode(OpcodeClient opcode, MovementInfo& movem
             movementInfo.transport.Reset();
     }
     else if (plrMover && plrMover->GetTransport())                // if we were on a transport, leave
+    {
+        // Diagnostics for ticket #253 (a shaman in Ghost Wolf pressed the mount button on a ship and fell off it): the client sent a
+        // movement packet with no transport, so it believes it is off the deck. Say which packet and in what state.
+        TransportBase const* transport = plrMover->GetTransport();
+        TC_LOG_INFO("playerbot.v2", "[transport_leave] {} leaves transport {} on client packet {} flags 0x{:X}: world ({:.1f},{:.1f},{:.1f}) was on deck at ({:.1f},{:.1f},{:.1f}) form {} mounted {} in water {} falling {} flying {}",
+                    plrMover->GetName(), transport->GetTransportGUID().GetEntry(), GetOpcodeNameForLogging(opcode), movementInfo.flags,
+                    movementInfo.pos.GetPositionX(), movementInfo.pos.GetPositionY(), movementInfo.pos.GetPositionZ(),
+                    plrMover->m_movementInfo.transport.pos.GetPositionX(), plrMover->m_movementInfo.transport.pos.GetPositionY(),
+                    plrMover->m_movementInfo.transport.pos.GetPositionZ(), uint32(plrMover->GetShapeshiftForm()), plrMover->IsMounted(),
+                    plrMover->IsInWater(), plrMover->IsFalling(), plrMover->IsFlying());
         plrMover->GetTransport()->RemovePassenger(plrMover);
+    }
 
     /* process position-change */
     movementInfo.guid = mover->GetGUID();
