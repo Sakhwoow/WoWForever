@@ -815,8 +815,8 @@ void WorldSession::HandleUpdateAccountData(WorldPackets::ClientConfig::UserClien
     if (packet.DataType == GLOBAL_EDIT_MODE_CACHE || packet.DataType == PER_CHARACTER_EDIT_MODE_CACHE)
     {
         AccountData const* stored = GetAccountData(AccountDataType(packet.DataType));
-        TC_LOG_ERROR("network", "EMDIAG upload: account {}, build {}, type {}, client time {}, size {}, stored time {}, stored size {}, in world {}",
-            GetAccountId(), GetClientBuild(), packet.DataType, packet.Time.AsUnderlyingType(), packet.Size, stored->Time, stored->Data.size(),
+        TC_LOG_ERROR("network", "EMDIAG upload: account {}, char {}, build {}, type {}, client time {}, size {}, stored time {}, stored size {}, in world {}",
+            GetAccountId(), _player ? _player->GetGUID().GetCounter() : 0, GetClientBuild(), packet.DataType, packet.Time.AsUnderlyingType(), packet.Size, stored->Time, stored->Data.size(),
             _player && _player->IsInWorld() ? 1 : 0);
     }
 
@@ -875,8 +875,8 @@ void WorldSession::HandleRequestAccountData(WorldPackets::ClientConfig::RequestA
 
     // #198 diagnostics (temporary; ERROR level only because Logger.root=5 hides WARN and INFO): the client downloads its Edit Mode layouts (types 13 and 14)
     if (request.DataType == GLOBAL_EDIT_MODE_CACHE || request.DataType == PER_CHARACTER_EDIT_MODE_CACHE)
-        TC_LOG_ERROR("network", "EMDIAG download: account {}, build {}, type {}, stored time {}, stored size {}, in world {}",
-            GetAccountId(), GetClientBuild(), request.DataType, adata->Time, adata->Data.size(), _player && _player->IsInWorld() ? 1 : 0);
+        TC_LOG_ERROR("network", "EMDIAG download: account {}, char {}, build {}, type {}, stored time {}, stored size {}, in world {}",
+            GetAccountId(), _player ? _player->GetGUID().GetCounter() : 0, GetClientBuild(), request.DataType, adata->Time, adata->Data.size(), _player && _player->IsInWorld() ? 1 : 0);
 
     WorldPackets::ClientConfig::UpdateAccountData data;
     data.Player = _player ? _player->GetGUID() : ObjectGuid::Empty;
