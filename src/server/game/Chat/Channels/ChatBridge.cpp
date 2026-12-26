@@ -284,6 +284,16 @@ namespace
             label = "WotLK Test";
             labelColor = "ff4040";
         }
+        else if (src == "cls")
+        {
+            label = "Classic 1.12";
+            labelColor = "ffd08a";
+        }
+        else if (src == "leg")
+        {
+            label = "Legion";
+            labelColor = "a6e22e";
+        }
         std::string name = Clean(who, 20);
         if (gm && name.compare(0, 3, "GM ") == 0)
             name.erase(0, 3);
