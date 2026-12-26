@@ -1546,6 +1546,10 @@ static void DriveRideWithOwner(uint32 now_ms)
         {
             // He stepped off (at a dock, or over the side): the ones aboard step off with him and every bot not by him comes to him.
             ObjectGuid const left = w.ship;
+            // Ticket #253: where and in what state a player leaves a ship (also logged for owners with no bots aboard).
+            TC_LOG_INFO("playerbot.v2", "[ride_with_owner] {} is off ship {} at ({:.1f},{:.1f},{:.1f}) map {}: form {} mounted {} in water {} falling {} alive {}",
+                        owner->GetName(), left.GetEntry(), owner->GetPositionX(), owner->GetPositionY(), owner->GetPositionZ(), owner->GetMapId(),
+                        uint32(owner->GetShapeshiftForm()), owner->IsMounted(), owner->IsInWater(), owner->IsFalling(), owner->IsAlive());
             ForEachBotWithOwner(owner, [&](Player* bot)
             {
                 if (!bot->IsInWorld() || bot->IsBeingTeleported() || bot->IsInFlight() || bot->GetGroup() != owner->GetGroup())
