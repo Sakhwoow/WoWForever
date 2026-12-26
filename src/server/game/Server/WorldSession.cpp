@@ -1055,6 +1055,12 @@ void WorldSession::SendAccountDataTimes(ObjectGuid playerGuid, uint32 mask)
         if (mask & (1 << i))
             accountDataTimes.AccountTimes[i] = GetAccountData(AccountDataType(i))->Time;
 
+    // #198 diagnostics (temporary; ERROR level only because Logger.root=5 hides WARN and INFO): what the client is told about its Edit Mode layouts (types 13 and 14) and when
+    TC_LOG_ERROR("network", "EMDIAG times: account {}, build {}, mask {:#x}, in world {}, t13 {} size13 {}, t14 {} size14 {}",
+        GetAccountId(), GetClientBuild(), mask, _player && _player->IsInWorld() ? 1 : 0,
+        accountDataTimes.AccountTimes[GLOBAL_EDIT_MODE_CACHE].AsUnderlyingType(), GetAccountData(GLOBAL_EDIT_MODE_CACHE)->Data.size(),
+        accountDataTimes.AccountTimes[PER_CHARACTER_EDIT_MODE_CACHE].AsUnderlyingType(), GetAccountData(PER_CHARACTER_EDIT_MODE_CACHE)->Data.size());
+
     SendPacket(accountDataTimes.Write());
 }
 
