@@ -264,6 +264,26 @@ namespace
             label = "Форум";
             labelColor = "ff9f40";
         }
+        else if (src == "x1")
+        {
+            label = "WotLK Classic x1";
+            labelColor = "ffffff";
+        }
+        else if (src == "x3")
+        {
+            label = "WotLK TBC x3";
+            labelColor = "ff8fcb";
+        }
+        else if (src == "x5")
+        {
+            label = "WotLK x5";
+            labelColor = "4fe3a5";
+        }
+        else if (src == "tst")
+        {
+            label = "WotLK Test";
+            labelColor = "ff4040";
+        }
         std::string name = Clean(who, 20);
         if (gm && name.compare(0, 3, "GM ") == 0)
             name.erase(0, 3);
