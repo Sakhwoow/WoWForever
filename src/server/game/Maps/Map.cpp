@@ -23,6 +23,7 @@
 #include "CharacterPackets.h"
 #include "ClosedDoorShape.h"
 #include "ChatPackets.h"
+#include "Config.h"
 #include "Conversation.h"
 #include "DB2Stores.h"
 #include "DatabaseEnv.h"
@@ -53,6 +54,7 @@
 #include "PoolMgr.h"
 #include "ScriptMgr.h"
 #include "SpellAuras.h"
+#include "TerrainLineOfSight.h"
 #include "TerrainMgr.h"
 #include "Transport.h"
 #include "VMapFactory.h"
@@ -1794,6 +1796,13 @@ float Map::GetWaterOrGroundLevel(PhaseShift const& phaseShift, float x, float y,
     return m_terrain->GetWaterOrGroundLevel(phaseShift, GetId(), x, y, z, ground, swim, collisionHeight, &_dynamicTree);
 }
 
+// Forever (HC #263): read once, changing CheckTerrainLoS needs a world restart.
+static bool IsTerrainLosEnabled()
+{
+    static bool const enabled = sConfigMgr->GetBoolDefault("CheckTerrainLoS", false, true);
+    return enabled;
+}
+
 bool Map::isInLineOfSight(PhaseShift const& phaseShift, float x1, float y1, float z1, float x2, float y2, float z2, LineOfSightChecks checks, VMAP::ModelIgnoreFlags ignoreFlags) const
 {
     if ((checks & LINEOFSIGHT_CHECK_VMAP)
@@ -1802,6 +1811,20 @@ bool Map::isInLineOfSight(PhaseShift const& phaseShift, float x1, float y1, floa
     if (sWorld->getBoolConfig(CONFIG_CHECK_GOBJECT_LOS) && (checks & LINEOFSIGHT_CHECK_GOBJECT)
       && !_dynamicTree.isInLineOfSight({ x1, y1, z1 }, { x2, y2, z2 }, phaseShift))
         return false;
+    // Forever (HC #263): ground relief. Only for the full check (VMAP + GOBJECT, i.e. spells, aggro, melee
+    // and chase), PathGenerator asks for VMAP only and is not affected. Off unless CheckTerrainLoS = 1.
+    if (IsTerrainLosEnabled() && (checks & LINEOFSIGHT_ALL_CHECKS) == LINEOFSIGHT_ALL_CHECKS && !IsDungeon()
+      && TerrainLos::IsBlocked(x1, y1, z1, x2, y2, z2, [&](float x, float y, float& h)
+        {
+            if (!IsGridLoaded(x, y))
+                return false;
+            h = m_terrain->GetGridHeight(phaseShift, GetId(), x, y);
+            return h > INVALID_HEIGHT + 1.0f;
+        }))
+    {
+        TC_LOG_DEBUG("maps.los", "Map {}: terrain blocks line of sight ({:.1f} {:.1f} {:.1f}) -> ({:.1f} {:.1f} {:.1f})", GetId(), x1, y1, z1, x2, y2, z2);
+        return false;
+    }
     return true;
 }
 
