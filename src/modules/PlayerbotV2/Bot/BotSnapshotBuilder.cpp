@@ -7629,6 +7629,18 @@ std::shared_ptr<BotSnapshot const> BotSnapshotBuilder::Build(Player* p, BotAI* b
                 }
                 if (c->GetCreatureType() == CREATURE_TYPE_NON_COMBAT_PET)
                                                                      { ++skip_noncombat; continue; }
+                // The grind pick (not a quest target) leaves a civilian, a guard and a working NPC of the other side (flight master,
+                // vendor, innkeeper, trainer, quest giver) alone, as the main enemy scan above does. This pass admitted any attackable
+                // creature, so Alliance bots grinded Runk Windtamer, the Horde wind rider master of Cenarion Hold (#259, 27 Dec 2026),
+                // and Horde bots his Alliance counterpart. Open world only, and not one already fighting the bot or its group.
+                if (!quest_target_entries.count(c->GetEntry()) && p->GetMap() && !p->GetMap()->Instanceable() &&
+                    (c->IsCivilian() || c->IsGuard() || c->GetNpcFlags() != UNIT_NPC_FLAG_NONE))
+                {
+                    Unit const* cv = c->GetVictim();
+                    Player const* cvp = cv ? cv->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
+                    if (!cvp || (cvp != p && !(p->GetGroup() && p->GetGroup() == cvp->GetGroup())))
+                                                                     { ++skip_noncombat; continue; }
+                }
 
                 NearbyUnit u{};
                 u.guid   = c->GetGUID();
