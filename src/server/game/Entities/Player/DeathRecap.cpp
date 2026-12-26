@@ -1001,7 +1001,10 @@ void DeathRecap::UpdateViewer(Player* viewer)
 
 void DeathRecap::OnRemoveFromWorld(Player* player)
 {
-    bool const teleporting = player->IsBeingTeleportedFar();
+    // A far teleport removes the player from the old map while the state is still Initiated (it only becomes
+    // WaitingForSuspendTokenResponse afterwards), so IsBeingTeleportedFar() alone misses it: the pending recap was
+    // erased and the character stayed hidden at the dead player's place (#234).
+    bool const teleporting = player->IsBeingTeleportedFar() || player->GetTeleportState() == TeleportState::Initiated;
     Viewing v;
     bool watching = false;
     {
