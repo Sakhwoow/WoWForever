@@ -67,7 +67,8 @@ namespace
         SOURCE_SYSTEM   = 0,
         SOURCE_VK       = 1,
         SOURCE_TG       = 2,
-        SOURCE_LAUNCHER = 4
+        SOURCE_LAUNCHER = 4,
+        SOURCE_OTHER_WORLD = 8   // lines of the other Forever world, hidden by the player's switch of that world
     };
 
     // mask of BridgeSource the player does not want, only for players who switched something off
@@ -95,6 +96,7 @@ namespace
             return;
 
         char const* world = sRealmList->GetCurrentRealmId().Realm == HARDCORE_REALM_ID ? "hc" : "pve";
+        char const* other = sRealmList->GetCurrentRealmId().Realm == HARDCORE_REALM_ID ? "pve" : "hc";
         do
         {
             Field* fields = result->Fetch();
@@ -106,6 +108,8 @@ namespace
                 hidden |= SOURCE_TG;
             if (SwitchedOff(settings, world))
                 hidden |= SOURCE_LAUNCHER;
+            if (SwitchedOff(settings, other))
+                hidden |= SOURCE_OTHER_WORLD;
             if (!hidden)
                 continue;
 
@@ -263,6 +267,18 @@ namespace
         {
             label = "Форум";
             labelColor = "ff9f40";
+        }
+        else if (src == "pve")   // the other Forever world (owner, 27.12.2026: every world sees every other one)
+        {
+            label = "Forever PvE";
+            labelColor = "8fd460";
+            source = SOURCE_OTHER_WORLD;
+        }
+        else if (src == "hc")
+        {
+            label = "Forever HC";
+            labelColor = "ff6b5b";
+            source = SOURCE_OTHER_WORLD;
         }
         else if (src == "x1")
         {
