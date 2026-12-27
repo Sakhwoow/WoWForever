@@ -635,6 +635,8 @@ bool ReputationMgr::SetOneFactionReputation(FactionEntry const* factionEntry, in
         itr->second.needSend = true;
         itr->second.needSave = true;
 
+        // Classic: a faction hidden by default shows up as soon as the player has earned reputation with it (#291)
+        RevealEarnedFaction(factionEntry, &itr->second);
         SetVisible(&itr->second);
 
         ParagonReputationEntry const* paragonReputation = sDB2Manager.GetParagonReputation(factionEntry->ID);
@@ -704,6 +706,24 @@ void ReputationMgr::SetVisible(FactionState* faction)
     ++_visibleFactionCount;
 
     SendVisible(faction);
+}
+
+// Classic 1.60 Faction.db2 marks Zandalar Tribe, Hydraxian Waterlords, Brood of Nozdormu, Wildhammer Clan as Hidden (+Peaceful)
+// until the player earns reputation with them. SetVisible() never shows Hidden factions, so the bar never appeared (#291).
+// The opposing side's twin (Hidden + AtWar by default) stays hidden.
+void ReputationMgr::RevealEarnedFaction(FactionEntry const* factionEntry, FactionState* faction)
+{
+    if (!faction->Flags.HasFlag(ReputationFlags::Hidden) || faction->Flags.HasFlag(ReputationFlags::Header))
+        return;
+
+    if (faction->Standing <= 0 || IsOtherSideFaction(factionEntry) || sDB2Manager.GetParagonReputation(faction->ID))
+        return;
+
+    faction->Flags &= ~ReputationFlags::Hidden;
+    faction->needSend = true;
+    faction->needSave = true;
+
+    SetVisible(faction);
 }
 
 void ReputationMgr::SetAtWar(RepListID repListID, bool on)
@@ -797,6 +817,9 @@ void ReputationMgr::LoadFromDB(PreparedQueryResult result)
                 }
 
                 EnumFlag<ReputationFlags> dbFactionFlags = static_cast<ReputationFlags>(fields[2].GetUInt16());
+
+                // earned reputation with a faction that is hidden by default: show it (saved flags still say hidden)
+                RevealEarnedFaction(factionEntry, faction);
 
                 if (dbFactionFlags.HasFlag(ReputationFlags::Visible))
                     SetVisible(faction);                                    // have internal checks for forced invisibility
