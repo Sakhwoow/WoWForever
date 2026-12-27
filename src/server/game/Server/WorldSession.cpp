@@ -1042,11 +1042,17 @@ void WorldSession::SendAccountDataTimes(ObjectGuid playerGuid, uint32 mask)
     // split (combinedBags off, stored as the line's absence) coming back as one combined bag after every relog while the stored copy
     // still said split (board #276). With the fresh time the client downloads the stored settings at login instead of loading its local
     // cache and applying whatever the UI puts over it; equal times meant identical content, so nothing is lost by the download.
-    if (GetClientBuild() >= 71139 && playerGuid.IsPlayer())
+    // The client reads the account-wide settings (type 0) only from the character list send (empty guid: "AccountData_Initialize:
+    // Account Wide" in its Logs/AccountData.log lists types 0, 10, 16 and 19, the login send lists the others), so type 0 gets the
+    // fresh time in that send and the three per-login types keep getting it in the login send.
+    if (GetClientBuild() >= 71139)
     {
         for (AccountDataType type : { GLOBAL_CONFIG_CACHE, PER_CHARACTER_CONFIG_CACHE, GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
         {
             if (!(mask & (1 << type)))
+                continue;
+
+            if ((type == GLOBAL_CONFIG_CACHE) != playerGuid.IsEmpty())
                 continue;
 
             AccountData& stored = _accountData[type];
