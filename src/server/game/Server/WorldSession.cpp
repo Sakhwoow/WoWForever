@@ -1038,16 +1038,20 @@ void WorldSession::SendAccountDataTimes(ObjectGuid playerGuid, uint32 mask)
     // it keeps them (Karrz1/ForeverCore#513, tested there on 71139 with character-specific bindings). Account-wide bindings, the
     // client's default set, are reset the same way, so both get the fresh time in the login send. Only the time in memory changes; the
     // stored rows do not.
+    // The client settings (CVars, account-wide type 0 and per-character type 1) get the same fresh time: players reported the bag
+    // split (combinedBags off, stored as the line's absence) coming back as one combined bag after every relog while the stored copy
+    // still said split (board #276). With the fresh time the client downloads the stored settings at login instead of loading its local
+    // cache and applying whatever the UI puts over it; equal times meant identical content, so nothing is lost by the download.
     if (GetClientBuild() >= 71139 && playerGuid.IsPlayer())
     {
-        for (AccountDataType type : { GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
+        for (AccountDataType type : { GLOBAL_CONFIG_CACHE, PER_CHARACTER_CONFIG_CACHE, GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
         {
             if (!(mask & (1 << type)))
                 continue;
 
-            AccountData& bindings = _accountData[type];
-            if (!bindings.Data.empty())
-                bindings.Time = std::max(bindings.Time, SystemTimePoint::clock::to_time_t(now));
+            AccountData& stored = _accountData[type];
+            if (!stored.Data.empty())
+                stored.Time = std::max(stored.Time, SystemTimePoint::clock::to_time_t(now));
         }
     }
 
