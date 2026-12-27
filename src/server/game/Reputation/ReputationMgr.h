@@ -156,6 +156,7 @@ class TC_GAME_API ReputationMgr
         ReputationFlags GetDefaultStateFlags(FactionEntry const* factionEntry) const;
         bool SetReputation(FactionEntry const* factionEntry, int32 standing, bool incremental, bool spillOverOnly, bool noSpillover);
         void SetVisible(FactionState* faction);
+        void RevealEarnedFaction(FactionEntry const* factionEntry, FactionState* faction);
         void SetAtWar(FactionState* faction, bool atWar) const;
         void SetInactive(FactionState* faction, bool inactive) const;
         void SendVisible(FactionState const* faction, bool visible = true) const;
