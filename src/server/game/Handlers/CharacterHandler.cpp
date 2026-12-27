@@ -1528,13 +1528,17 @@ void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreen
         // out when none are saved.
         for (AccountDataType type : { GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
         {
-            AccountData const* bindings = GetAccountData(type);
-            if (bindings->Data.empty())
+            AccountData& bindings = _accountData[type];
+            if (bindings.Data.empty())
                 continue;
+
+            // As #513 at login (SendAccountDataTimes): a fresh time, so the client takes this copy over the one in its cache
+            if (GetClientBuild() >= 71139)
+                bindings.Time = std::max(bindings.Time, SystemTimePoint::clock::to_time_t(GameTime::GetSystemTime()));
 
             // #198 diagnostics (temporary, see EMDIAG in SendAccountDataTimes)
             TC_LOG_ERROR("network", "EMDIAG push: account {}, char {}, build {}, type {}, stored time {}, stored size {}",
-                GetAccountId(), _player->GetGUID().GetCounter(), GetClientBuild(), uint32(type), bindings->Time, bindings->Data.size());
+                GetAccountId(), _player->GetGUID().GetCounter(), GetClientBuild(), uint32(type), bindings.Time, bindings.Data.size());
             SendAccountData(type);
         }
 
