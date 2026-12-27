@@ -878,11 +878,20 @@ void WorldSession::HandleRequestAccountData(WorldPackets::ClientConfig::RequestA
         TC_LOG_ERROR("network", "EMDIAG download: account {}, char {}, build {}, type {}, stored time {}, stored size {}, in world {}",
             GetAccountId(), _player ? _player->GetGUID().GetCounter() : 0, GetClientBuild(), request.DataType, adata->Time, adata->Data.size(), _player && _player->IsInWorld() ? 1 : 0);
 
+    SendAccountData(AccountDataType(request.DataType));
+}
+
+// One account data type to the client as SMSG_UPDATE_ACCOUNT_DATA: the reply to CMSG_REQUEST_ACCOUNT_DATA, and after a loading screen
+// the saved key bindings (HandleLoadScreenOpcode, #198)
+void WorldSession::SendAccountData(AccountDataType type)
+{
+    AccountData const* adata = GetAccountData(type);
+
     WorldPackets::ClientConfig::UpdateAccountData data;
     data.Player = _player ? _player->GetGUID() : ObjectGuid::Empty;
     data.Time = adata->Time;
     data.Size = adata->Data.size();
-    data.DataType = request.DataType;
+    data.DataType = type;
 
     uLongf destSize = compressBound(data.Size);
 

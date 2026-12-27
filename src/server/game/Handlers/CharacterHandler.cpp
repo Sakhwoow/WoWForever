@@ -1520,12 +1520,23 @@ void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreen
 
         // Key bindings (follow-up to #513): the client puts its Classic or Enhanced movement preset back over the player's bindings
         // after every loading screen (a teleport, a portal, an instance or battleground), not only at login, and #513's fresh time
-        // was sent only at login. The same send once the loading screen is gone: SendAccountDataTimes gives the saved bindings a
-        // fresh time, the client downloads them and keeps them over the preset.
-        // Only the two bindings types: with all of them, Edit Mode layouts piled up as copies of each other (up to the 1 MiB account
-        // data limit). The copies appeared after this send was added; the likely reason is that the client downloads the layouts
-        // again and appends them to the ones it already has. The other types go out as 0.
-        SendAccountDataTimes(_player->GetGUID(), (1 << GLOBAL_BINDINGS_CACHE) | (1 << PER_CHARACTER_BINDINGS_CACHE));
+        // was sent only at login. Upstream #628 repeats SendAccountDataTimes here. Any SMSG_ACCOUNT_DATA_TIMES the client gets while
+        // it is in the world makes client 71542 append its Edit Mode layouts (types 13 and 14) once more to the ones it already holds
+        // and save that list a second later (#198, EMDIAG log of 27.12.2026: one packet, list x2; three packets, list x4; the same
+        // with a mask of the two bindings types only, the other types going out as 0). So no times packet in the world: the saved
+        // bindings go to the client directly, as the reply to CMSG_REQUEST_ACCOUNT_DATA would (SMSG_UPDATE_ACCOUNT_DATA). Nothing goes
+        // out when none are saved.
+        for (AccountDataType type : { GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
+        {
+            AccountData const* bindings = GetAccountData(type);
+            if (bindings->Data.empty())
+                continue;
+
+            // #198 diagnostics (temporary, see EMDIAG in SendAccountDataTimes)
+            TC_LOG_ERROR("network", "EMDIAG push: account {}, char {}, build {}, type {}, stored time {}, stored size {}",
+                GetAccountId(), _player->GetGUID().GetCounter(), GetClientBuild(), uint32(type), bindings->Time, bindings->Data.size());
+            SendAccountData(type);
+        }
 
         // Message of the day (worldserver.conf Motd, .server set motd), once per login, as system messages: the client shows those
         // (it showed nothing of SMSG_MOTD sent during the login)
