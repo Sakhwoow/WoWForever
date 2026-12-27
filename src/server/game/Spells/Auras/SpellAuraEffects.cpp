@@ -1594,12 +1594,22 @@ void AuraEffect::HandleShapeshiftBoosts(Unit* target, bool apply) const
             if (target->HasAura(58135)) // Glyph of Spectral Wolf
                 spellId = 160942;
             break;
+        // Warrior stances (#277): in the 1.60.1 client data the stance spells 2457, 71 and 2458 only change the form, the stance bonuses
+        // live in the passives 21156, 7376 and 7381. Those passives have no SpellShapeshift record (Stances == 0), SkillLineAbility lists
+        // them as "learned from a trainer or quest" and no spell_learn_spell row teaches them, so nobody ever had them: Berserker Stance
+        // gave no crit chance. Cast them from the form like the druid form passives above; they are removed with the form below.
+        case FORM_BATTLE_STANCE:
+            spellId = 21156; // Battle Stance Passive: -20% threat
+            break;
+        case FORM_DEFENSIVE_STANCE:
+            spellId = 7376; // Defensive Stance Passive: -10% damage done, -10% damage taken, +80% threat
+            break;
+        case FORM_BERSERKER_STANCE:
+            spellId = 7381; // Berserker Stance Passive: +3% crit chance, +10% damage taken, -20% threat
+            break;
         case FORM_GHOUL:
         case FORM_AMBIENT:
         case FORM_STEALTH:
-        case FORM_BATTLE_STANCE:
-        case FORM_DEFENSIVE_STANCE:
-        case FORM_BERSERKER_STANCE:
         case FORM_METAMORPHOSIS:
             break;
         default:
