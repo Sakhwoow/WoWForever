@@ -383,7 +383,7 @@ struct classic_npc_weegli_blastfuse : public ScriptedAI
                     boom->SetSpellId(SPELL_ZF_EXPLOSIVE_CHARGE);
                     boom->UseDoorOrButton();
                 }
-                _instance->DoUseDoorOrButton(_instance->GetGuidData(GO_ZF_END_DOOR), 0, true);
+                _instance->DoUseDoorOrButton(_instance->GetGuidData(GO_ZF_END_DOOR), 0, false);
                 _instance->SetData(EVENT_ZF_END_DOOR, DONE);
                 if (Creature* chief = ObjectAccessor::GetCreature(*me, _instance->GetGuidData(ENTRY_ZF_UKORZ)))
                     ClassicScriptText(SAY_ZF_CHIEF_UKORZ_DOOR, chief);
