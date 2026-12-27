@@ -234,7 +234,7 @@ public:
                 case GO_ZF_END_DOOR:
                     _endDoorGUID = go->GetGUID();
                     if (_endDoorEncounter == DONE)
-                        go->UseDoorOrButton(0, true);
+                        go->UseDoorOrButton(0, false);
                     break;
                 default:
                     break;
