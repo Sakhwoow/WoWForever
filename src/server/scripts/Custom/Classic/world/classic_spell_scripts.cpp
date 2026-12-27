@@ -802,6 +802,22 @@ class classic_spell_innervate_replaces_energized : public AuraScript
     }
 };
 
+// 5118 - Aspect of the Cheetah, 13159 - Aspect of the Pack: dazed when struck, not by the hunter's own spells. Next to an Elemental
+// Convergence (616992) the trap 616510 makes the player cast Elemental Convergence 1271953 on themselves every 5 sec (playerCast,
+// GameObject.cpp); that self cast hit counted as a strike and kept a hunter in Cheetah dazed in Thunder Bluff (board #305).
+class classic_spell_hun_travel_aspect_daze : public AuraScript
+{
+    bool CheckProc(ProcEventInfo& eventInfo)
+    {
+        return eventInfo.GetActor() != eventInfo.GetActionTarget();
+    }
+
+    void Register() override
+    {
+        DoCheckProc += AuraCheckProcFn(classic_spell_hun_travel_aspect_daze::CheckProc);
+    }
+};
+
 // 1301404 - Al'Aketh Spiritcaller nature damage (Zephras Isle, Shrine of Akir): the client data gives the aura no duration (index 21,
 // infinite) and nothing on our server takes it off, so players kept it through teleports and logouts. It now ends when the
 // Spiritcaller is gone, dead or no longer fighting the player.
@@ -3377,6 +3393,7 @@ void AddSC_classic_spell_scripts()
     // (Discord co-op post, 11-23). Read Ley Line already does the same with Leyline Convergence.
     RegisterSpellScriptWithArgs(classic_spell_skyborne_racial_focus, "classic_spell_skyborne_skysight", 2271, 1270893, 1271953, 30, false);
     RegisterSpellScript(classic_spell_innervate_replaces_energized);
+    RegisterSpellScript(classic_spell_hun_travel_aspect_daze);
     RegisterSpellScript(classic_spell_warl_immolate);
     RegisterSpellScript(classic_spell_hun_taming_rod);
     RegisterSpellScript(classic_spell_hun_tame_beast_channel);
