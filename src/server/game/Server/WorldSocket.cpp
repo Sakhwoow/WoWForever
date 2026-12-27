@@ -399,7 +399,17 @@ bool WorldSocket::ReadHeaderHandler()
         // CMSG_HOTFIX_REQUEST can be much larger than normal packets, allow receiving it once per session
         // Classic: the header carries the client's own opcode number (0x440011); a new client build with an empty hotfix
         // cache asks for every hotfix at once (66 KB for 70235)
-        if (ClassicOpcodes::TranslateClientOpcode(header->EncryptedOpcode, _clientBuild) != CMSG_HOTFIX_REQUEST || !header->IsValidLargeSize() || !_canRequestHotfixes)
+        uint32 const largeOpcode = ClassicOpcodes::TranslateClientOpcode(header->EncryptedOpcode, _clientBuild);
+        bool allowLarge = largeOpcode == CMSG_HOTFIX_REQUEST && header->IsValidLargeSize() && _canRequestHotfixes;
+
+        // CMSG_UPDATE_ACCOUNT_DATA (zlib-compressed interface data: Edit Mode layouts, macros, key bindings, CUF profiles) of a
+        // client 71542 account often exceeds 64 KB. 27.12.2026: 15 connections on PvE and HC were dropped by this check with sizes of
+        // 73-278 KB (opcode 0x4400C6 = 0x4400C4 of the 70707 base), the client then showed a lost connection. Allowed any number
+        // of times, but only after authentication; the handler itself still drops what is over 1 MiB unpacked
+        if (!allowLarge && largeOpcode == CMSG_UPDATE_ACCOUNT_DATA && _authed && header->IsValidAccountDataSize())
+            allowLarge = true;
+
+        if (!allowLarge)
         {
             TC_LOG_ERROR("network", "WorldSocket::ReadHeaderHandler(): client {} sent malformed packet (size: {}, opcode {})",
                 GetRemoteIpAddress(), header->Size, uint32(header->EncryptedOpcode));
