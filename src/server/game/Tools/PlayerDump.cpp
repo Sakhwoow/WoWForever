@@ -427,6 +427,25 @@ void PlayerDump::InitializeTables()
 }
 
 // Low level functions
+// position of the quote that closes the string starting at pos; a quote with an odd number of backslashes before it is part of
+// the value (names and surnames may hold quotes)
+inline std::string::size_type FindClosingQuote(std::string const& str, std::string::size_type pos)
+{
+    while ((pos = str.find('\'', pos)) != std::string::npos)
+    {
+        std::string::size_type slashes = 0;
+        while (slashes < pos && str[pos - 1 - slashes] == '\\')
+            ++slashes;
+        if (slashes % 2)
+            ++pos;
+        else if (pos + 1 < str.length() && str[pos + 1] == '\'')
+            pos += 2;
+        else
+            break;
+    }
+    return pos;
+}
+
 inline bool FindColumn(TableStruct const& ts, std::string const& str, std::string const& column, std::string::size_type& s, std::string::size_type& e)
 {
     int32 columnIndex = GetColumnIndexByName(ts, column);
@@ -448,20 +467,9 @@ inline bool FindColumn(TableStruct const& ts, std::string const& str, std::strin
         ++s;
         ++e;
         // find first unescaped quote
-        do
-        {
-            e = str.find('\'', e);
-            if (e == std::string::npos)
-                return false;
-            if (str[e - 1] == '\\')
-                continue;
-            if (e + 1 < str.length() && str[e + 1] == '\'')
-            {
-                ++e;
-                continue;
-            }
-            break;
-        } while (true);
+        e = FindClosingQuote(str, e);
+        if (e == std::string::npos)
+            return false;
     }
     else
         e = str.find_first_of(",)", e);
@@ -481,20 +489,9 @@ inline bool FindColumn(TableStruct const& ts, std::string const& str, std::strin
             ++s;
             ++e;
             // find first unescaped quote
-            do
-            {
-                e = str.find('\'', e);
-                if (e == std::string::npos)
-                    return false;
-                if (str[e - 1] == '\\')
-                    continue;
-                if (e + 1 < str.length() && str[e + 1] == '\'')
-                {
-                    ++e;
-                    continue;
-                }
-                break;
-            } while (str[e - 1] == '\\');
+            e = FindClosingQuote(str, e);
+            if (e == std::string::npos)
+                return false;
         }
         else
             e = str.find_first_of(",)", e);
@@ -921,6 +918,7 @@ DumpReturn PlayerDumpReader::LoadDump(std::istream& input, uint32 account, std::
     uint8 gender = GENDER_NONE;
     uint8 race = RACE_NONE;
     uint8 playerClass = CLASS_NONE;
+    std::string surname;
     uint8 level = 1;
 
     // for logs
@@ -1021,20 +1019,21 @@ DumpReturn PlayerDumpReader::LoadDump(std::istream& input, uint32 account, std::
                 playerClass = Trinity::StringTo<uint8>(GetColumn(ts, line, "class")).value_or<uint8>(0);
                 gender = Trinity::StringTo<uint8>(GetColumn(ts, line, "gender")).value_or<uint8>(0);
                 level = Trinity::StringTo<uint8>(GetColumn(ts, line, "level")).value_or<uint8>(0);
+                // the dump writes a missing value as 'NULL' and escapes quotes
+                surname = GetColumn(ts, line, "surname");
+                if (surname == "NULL")
+                    surname.clear();
+                std::erase(surname, '\\');
                 if (name.empty())
                 {
                     // Classic 1.60: only name + surname has to be unique (as at creation): a namesake with another surname is no
-                    // conflict, the character keeps its name. The dump writes a missing value as 'NULL' and escapes quotes.
+                    // conflict, the character keeps its name.
                     std::string dumpName = GetColumn(ts, line, "name");
-                    std::string dumpSurname = GetColumn(ts, line, "surname");
-                    if (dumpSurname == "NULL")
-                        dumpSurname.clear();
-                    std::erase(dumpSurname, '\\');
                     if (ObjectMgr::CheckPlayerName(dumpName, sWorld->GetDefaultDbcLocale(), true) == CHAR_NAME_SUCCESS)
                     {
                         CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHECK_NAME_SURNAME);
                         stmt->setString(0, dumpName);
-                        stmt->setString(1, dumpSurname);
+                        stmt->setString(1, surname);
                         if (!CharacterDatabase.Query(stmt))
                             name = dumpName;
                     }
@@ -1074,6 +1073,7 @@ DumpReturn PlayerDumpReader::LoadDump(std::istream& input, uint32 account, std::
 
     // in case of name conflict player has to rename at login anyway
     sCharacterCache->AddCharacterCacheEntry(ObjectGuid::Create<HighGuid::Player>(guid), account, name, gender, race, playerClass, level, false);
+    sCharacterCache->UpdateCharacterSurname(ObjectGuid::Create<HighGuid::Player>(guid), surname);
 
     sObjectMgr->GetGenerator<HighGuid::Item>().Set(sObjectMgr->GetGenerator<HighGuid::Item>().GetNextAfterMaxUsed() + items.size());
     sObjectMgr->_mailId += mails.size();
