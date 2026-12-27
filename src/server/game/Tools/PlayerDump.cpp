@@ -1023,6 +1023,25 @@ DumpReturn PlayerDumpReader::LoadDump(std::istream& input, uint32 account, std::
                 level = Trinity::StringTo<uint8>(GetColumn(ts, line, "level")).value_or<uint8>(0);
                 if (name.empty())
                 {
+                    // Classic 1.60: only name + surname has to be unique (as at creation): a namesake with another surname is no
+                    // conflict, the character keeps its name. The dump writes a missing value as 'NULL' and escapes quotes.
+                    std::string dumpName = GetColumn(ts, line, "name");
+                    std::string dumpSurname = GetColumn(ts, line, "surname");
+                    if (dumpSurname == "NULL")
+                        dumpSurname.clear();
+                    std::erase(dumpSurname, '\\');
+                    if (ObjectMgr::CheckPlayerName(dumpName, sWorld->GetDefaultDbcLocale(), true) == CHAR_NAME_SUCCESS)
+                    {
+                        CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_CHECK_NAME_SURNAME);
+                        stmt->setString(0, dumpName);
+                        stmt->setString(1, dumpSurname);
+                        if (!CharacterDatabase.Query(stmt))
+                            name = dumpName;
+                    }
+                }
+
+                if (name.empty())
+                {
                     // generate a temporary name
                     std::string guidPart = Trinity::StringFormat("{:X}", guid);
                     std::size_t maxCharsFromOriginalName = MAX_PLAYER_NAME - guidPart.length();

@@ -185,7 +185,8 @@ void WorldSession::SendShopDistributionList()
         token.DeliverableID = 900001;
         token.Type = 39;                // HardcoreCharacterTransfer
         token.Flags = 0x400;            // character service token
-        token.Name = "Перенос хардкорного персонажа";
+        uint32 const price = uint32(std::max(sConfigMgr->GetIntDefault("Classic.Shop.HardcoreTransferPrice", 1499), 0));
+        token.Name = price ? Trinity::StringFormat("Перенос хардкорного персонажа за {} бонусов", price) : std::string("Перенос хардкорного персонажа");
     }
 
     // character boost tokens of the account (auth.account_boost_token): a boost button for each boost type on the character screen
@@ -412,8 +413,8 @@ void WorldSession::HandleRequestCharacterGuildFollowInfo(WorldPackets::BattlePay
     SendPacket(response.Write());
 }
 
-// character screen Hardcore Character Transfer token used: a free realm transfer of a dead character to the picked ruleset, under
-// the same rules as the Store's transfer (auth.character_transfer_rule). The flow sends the same request twice, first to validate
+// character screen Hardcore Character Transfer token used: a realm transfer of a dead character to the picked ruleset for
+// Classic.Shop.HardcoreTransferPrice shop points, under the same rules as the Store's transfer (auth.character_transfer_rule). The flow sends the same request twice, first to validate
 // (which of its flag bits says so is not known): the first one is only checked, an identical second one moves the character.
 void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay::DistributionAssignVas& assign)
 {
@@ -441,6 +442,10 @@ void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay:
     else
         error = CheckCharacterTransfer(GetAccountId(), assign.Character, targetAddress);
 
+    uint32 const price = uint32(std::max(sConfigMgr->GetIntDefault("Classic.Shop.HardcoreTransferPrice", 1499), 0));
+    if (error.empty() && price && ShopWallet::Balance(GetAccountId()) < price)
+        error = "недостаточно бонусов";
+
     if (!error.empty())
     {
         TC_LOG_INFO("network", "Shop: transfer token refused: {}", error);
@@ -459,8 +464,19 @@ void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay:
     }
 
     _hardcoreTransferValidated.reset();
-    if (!BeginCharacterTransfer(GetAccountId(), assign.Character, targetAddress))
+
+    // charged first, returned if the character can not be written out; the key is per attempt, so a later retry is charged again
+    std::string const key = Trinity::StringFormat("hc-transfer-{}-{}-{}", current.Realm, assign.Character.GetCounter(), GameTime::GetGameTime());
+    if (price && !ShopWallet::Debit(GetAccountId(), price, "Магазин Forever: перенос хардкорного персонажа", key).ok)
         response.StoreError = 1;
+    else if (!BeginCharacterTransfer(GetAccountId(), assign.Character, targetAddress))
+    {
+        response.StoreError = 1;
+        if (price)
+            ShopWallet::Credit(GetAccountId(), price, "Магазин Forever: возврат за перенос персонажа", key + "-refund");
+    }
+    else
+        TC_LOG_INFO("network", "Shop: hardcore transfer of {} by account {} charged {} points", assign.Character.ToString(), GetAccountId(), price);
     SendPacket(response.Write());
 }
 

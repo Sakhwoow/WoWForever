@@ -5741,6 +5741,12 @@ Classic.Shop.BoostGold = 250
 
 Classic.Shop.VasTest = 0
 
+#    Classic.Shop.HardcoreTransferPrice
+#        Description: Shop points charged for the Hardcore Character Transfer token on the character screen. 0 - free.
+#        Default:     1499
+
+Classic.Shop.HardcoreTransferPrice = 1499
+
 #    Classic.PvPRank.PointsBattlegroundWin
 #    Classic.PvPRank.PointsBattlegroundLoss
 #        Description: PvP rank points (reputation of the "PvP Rank Points" track, faction 2800) given to every player of the
