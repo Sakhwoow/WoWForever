@@ -40,6 +40,7 @@
 #include "StringFormat.h"
 #include "TokenPackets.h"
 #include "WorldPacket.h"
+#include "World.h"
 #include "WorldSession.h"
 #include <atomic>
 
@@ -441,13 +442,19 @@ void WorldSession::HandleRequestCharacterGuildFollowInfo(WorldPackets::BattlePay
     SendPacket(response.Write());
 }
 
+// when the account's transfer was checked: an older check (the dialog was closed) must not turn the next request into a transfer.
+// Character screen packets are handled on the world thread.
+static std::unordered_map<uint32 /*accountId*/, time_t> hardcoreTransferCheckedAt;
+static constexpr time_t HARDCORE_TRANSFER_CHECK_SECONDS = 120;
+
 // character screen Hardcore Character Transfer token used: a realm transfer of a dead character to the picked ruleset for
 // Classic.Shop.HardcoreTransferPrice shop points, under the same rules as the Store's transfer (auth.character_transfer_rule). The flow sends the same request twice, first to validate
 // (which of its flag bits says so is not known): the first one is only checked, an identical second one moves the character.
 void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay::DistributionAssignVas& assign)
 {
-    TC_LOG_INFO("network", "Shop: transfer token {} for {} to super district {} by account {} (flags {} {} {})", assign.DistributionID,
-        assign.Character.ToString(), assign.DesiredSuperDistrictID, GetAccountId(), assign.Flags[0], assign.Flags[1], assign.Flags[2]);
+    // at error level on purpose: the flags that tell the check from the confirmation are still unknown, real use will show them
+    TC_LOG_ERROR("network", "Shop: transfer token {} for {} to super district {} by account {} (flags {} {} {}, client token {})", assign.DistributionID,
+        assign.Character.ToString(), assign.DesiredSuperDistrictID, GetAccountId(), assign.Flags[0], assign.Flags[1], assign.Flags[2], assign.ClientToken);
 
     WorldPackets::BattlePay::DistributionAssignVasResponse response;
     response.ClientToken = assign.ClientToken;
@@ -484,9 +491,11 @@ void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay:
     }
 
     std::pair<ObjectGuid, uint32> request(assign.Character, targetAddress);
-    if (_hardcoreTransferValidated != request)
+    time_t const now = GameTime::GetGameTime();
+    if (_hardcoreTransferValidated != request || now - hardcoreTransferCheckedAt[GetAccountId()] > HARDCORE_TRANSFER_CHECK_SECONDS)
     {
         _hardcoreTransferValidated = request;          // validation step
+        hardcoreTransferCheckedAt[GetAccountId()] = now;
         SendPacket(response.Write());
         return;
     }
@@ -494,17 +503,19 @@ void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay:
     _hardcoreTransferValidated.reset();
 
     // charged first, returned if the character can not be written out; the key is per attempt, so a later retry is charged again
-    std::string const key = Trinity::StringFormat("hc-transfer-{}-{}-{}", current.Realm, assign.Character.GetCounter(), GameTime::GetGameTime());
+    std::string const key = Trinity::StringFormat("hc-transfer-{}-{}-{}-{}", current.Realm, assign.Character.GetCounter(), now, GameTime::GetGameTimeMS());
     if (price && !ShopWallet::Debit(GetAccountId(), price, "Магазин Forever: перенос хардкорного персонажа", key).ok)
         response.StoreError = 1;
     else if (!BeginCharacterTransfer(GetAccountId(), assign.Character, targetAddress))
     {
         response.StoreError = 1;
-        if (price)
-            ShopWallet::Credit(GetAccountId(), price, "Магазин Forever: возврат за перенос персонажа", key + "-refund");
+        if (price && !ShopWallet::Credit(GetAccountId(), price, "Магазин Forever: возврат за перенос персонажа", key + "-refund").ok)
+            TC_LOG_ERROR("network", "Shop: {} points of account {} for the failed transfer of {} were NOT returned (key {})", price,
+                GetAccountId(), assign.Character.ToString(), key);
     }
-    else
-        TC_LOG_INFO("network", "Shop: hardcore transfer of {} by account {} charged {} points", assign.Character.ToString(), GetAccountId(), price);
+    else if (price)
+        LoginDatabase.PExecute("INSERT INTO shop_purchase_log (AccountID, ProductID, Price, CharacterGUID) VALUES ({}, {}, {}, {})",
+            GetAccountId(), 900001, price, assign.Character.GetCounter());
     SendPacket(response.Write());
 }
 
@@ -708,6 +719,10 @@ std::string_view CheckCharacterTransfer(uint32 accountId, ObjectGuid character, 
         return "неизвестный реалм";
     if (ObjectAccessor::FindConnectedPlayer(character))
         return "сначала выйдите из игры этим персонажем";
+    // the loader of the target realm refuses a full account after the character has already left here
+    if (QueryResult chars = LoginDatabase.PQuery("SELECT numchars FROM realmcharacters WHERE realmid = {} AND acctid = {}", targetRealm, accountId))
+        if (uint32((*chars)[0].GetUInt8()) >= sWorld->getIntConfig(CONFIG_CHARACTERS_PER_REALM))
+            return "на реалме назначения нет свободного места для персонажа";
 
     {
         QueryResult rule = LoginDatabase.PQuery("SELECT DeadOnly FROM character_transfer_rule WHERE SourceRealm = {} AND TargetRealm = {}", sourceRealm, targetRealm);
@@ -742,9 +757,22 @@ bool BeginCharacterTransfer(uint32 accountId, ObjectGuid character, uint32 desti
     LoginDatabase.EscapeString(escapedDump);
     std::string escapedName = name;
     LoginDatabase.EscapeString(escapedName);
+    // DirectExecute reports no error: the character is removed only when its transfer row really appeared
+    std::string const rows = Trinity::StringFormat("SELECT COUNT(*) FROM character_transfer WHERE AccountID = {} AND SourceRealm = {} AND SourceGuid = {}",
+        accountId, sRealmList->GetCurrentRealmId().Realm, character.GetCounter());
+    QueryResult before = LoginDatabase.Query(rows.c_str());
+    if (!before)
+        return false;
     LoginDatabase.DirectExecute(Trinity::StringFormat("INSERT INTO character_transfer (AccountID, SourceRealm, SourceGuid, TargetRealm, Name, Dump) "
         "VALUES ({}, {}, {}, {}, '{}', '{}')", accountId, sRealmList->GetCurrentRealmId().Realm, character.GetCounter(),
         Battlenet::RealmHandle(destinationRealmAddress).Realm, escapedName, escapedDump).c_str());
+
+    QueryResult after = LoginDatabase.Query(rows.c_str());
+    if (!after || (*after)[0].GetUInt64() <= (*before)[0].GetUInt64())
+    {
+        TC_LOG_ERROR("entities.player", "Realm transfer: {} ({}) of account {} was not written, the character stays", name, character.ToString(), accountId);
+        return false;
+    }
 
     Player::DeleteFromDB(character, accountId, true, true);
     TC_LOG_INFO("entities.player", "Realm transfer: {} ({}) of account {} left for realm address {:X}", name, character.ToString(), accountId, destinationRealmAddress);
