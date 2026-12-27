@@ -2224,10 +2224,17 @@ void WorldSession::HandleCharRenameOpcode(WorldPackets::Character::CharacterRena
     }
 
     // Ensure that there is no character with the desired new name
+    // Classic 1.60: taken only together with the surname, as at creation (the surname is stored the same way below)
+    std::string newSurname = request.RenameInfo->NewSurname;
+    normalizeSurname(newSurname);
+    if (utf8length(newSurname) > 48)
+        newSurname.clear();
+
     CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_FREE_NAME);
     stmt->setUInt64(0, request.RenameInfo->Guid.GetCounter());
     stmt->setString(1, request.RenameInfo->NewName);
-    stmt->setUInt64(2, request.RenameInfo->Guid.GetCounter());    // Classic 1.60: keeping the name and changing only the surname is allowed
+    stmt->setString(2, newSurname);
+    stmt->setUInt64(3, request.RenameInfo->Guid.GetCounter());    // Classic 1.60: keeping the name and changing only the surname is allowed
 
     _queryProcessor.AddCallback(CharacterDatabase.AsyncQuery(stmt)
         .WithPreparedCallback([this, renameInfo = std::move(request.RenameInfo)](PreparedQueryResult result) mutable
