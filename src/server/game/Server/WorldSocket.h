@@ -74,6 +74,7 @@ struct PacketHeader
 
     bool IsValidSize() const { return Size >= 4 && Size < 0x10000; }
     bool IsValidLargeSize() const { return Size >= 4 && Size < 0x100000; }
+    bool IsValidAccountDataSize() const { return Size >= 4 && Size < 0x400000; }
 };
 
 struct IncomingPacketHeader : PacketHeader
