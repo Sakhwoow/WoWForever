@@ -1424,9 +1424,8 @@ void Creature::SetTappedBy(Unit const* unit, bool withGroup)
     if (!firstTagOwns && m_tapList.size() >= CREATURE_TAPPERS_SOFT_CAP)
         return;
 
-    if (unit->GetTypeId() != TYPEID_PLAYER && !unit->IsVehicle())
-        return;
-
+    // the owner is looked up first: a pet, guardian or totem of a player (a hunter's pet that deals the first or the only damage)
+    // tags the mob for its owner; the old type check returned before that, so a kill by the pet alone gave no loot and no XP (#301)
     Player* player = unit->GetCharmerOrOwnerPlayerOrPlayerItself();
     if (!player)                                             // normal creature, no player involved
         return;
