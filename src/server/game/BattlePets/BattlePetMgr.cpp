@@ -835,13 +835,21 @@ void BattlePetMgr::UpdateBattlePetData(ObjectGuid guid)
 
 void BattlePetMgr::SummonPet(ObjectGuid guid)
 {
+    // Диагностика #280: призыв спутника молча выходил при отказе, теперь каждый исход пишется в журнал
+    Player* diagPlayer = _owner->GetPlayer();
     BattlePet* pet = GetPet(guid);
     if (!pet)
+    {
+        TC_LOG_ERROR("entities.player", "BattlePet summon: pet {} not found in journal of player {}", guid.ToString(), diagPlayer ? diagPlayer->GetName() : "?");
         return;
+    }
 
     BattlePetSpeciesEntry const* speciesEntry = sBattlePetSpeciesStore.LookupEntry(pet->PacketInfo.Species);
     if (!speciesEntry)
+    {
+        TC_LOG_ERROR("entities.player", "BattlePet summon: species {} of pet {} has no BattlePetSpecies entry (player {})", pet->PacketInfo.Species, guid.ToString(), diagPlayer ? diagPlayer->GetName() : "?");
         return;
+    }
 
     Player* player = _owner->GetPlayer();
     player->SetBattlePetData(pet);
@@ -853,7 +861,12 @@ void BattlePetMgr::SummonPet(ObjectGuid guid)
         summonSpellId = uint32(SPELL_SUMMON_BATTLE_PET);
         args.AddSpellBP0(speciesEntry->CreatureID);
     }
-    player->CastSpell(_owner->GetPlayer(), summonSpellId, args);
+    SpellCastResult castResult = player->CastSpell(_owner->GetPlayer(), summonSpellId, args);
+    Creature* summoned = player->GetSummonedBattlePet();
+    TC_LOG_INFO("entities.player", "BattlePet summon: player {} species {} creature {} spell {} cast result {} summoned pet {}",
+        player->GetName(), pet->PacketInfo.Species, speciesEntry->CreatureID, summonSpellId, int32(castResult), summoned ? summoned->GetEntry() : 0u);
+    if (castResult != SPELL_CAST_OK)
+        TC_LOG_ERROR("entities.player", "BattlePet summon FAILED: player {} species {} spell {} cast result {}", player->GetName(), pet->PacketInfo.Species, summonSpellId, int32(castResult));
 }
 
 void BattlePetMgr::DismissPet()
