@@ -399,6 +399,8 @@ public:
                     break;
                 case GO_GYTH_ENTRY_DOOR:
                     _gythEntryDoorGUID = go->GetGUID();
+                    // The door can come back after a respawn in the middle of the event: it must match the event state
+                    go->SetGoState(GetData(TYPE_STADIUM) == IN_PROGRESS ? GO_STATE_READY : GO_STATE_ACTIVE);
                     break;
                 case GO_GYTH_COMBAT_DOOR:
                     _gythCombatDoorGUID = go->GetGUID();
@@ -565,8 +567,11 @@ public:
                     // Don't set the same data twice
                     if (_encounter[type] == data)
                         break;
-                    // Combat door
-                    DoUseDoorOrButton(_gythEntryDoorGUID);
+                    // Entry door: shut while the event runs, open on every other state. Set explicitly: DoUseDoorOrButton
+                    // toggles, and this door (respawn delay 25 s) is gone from the map for 25 s after it has been reset, a toggle
+                    // in that window did nothing and every later one then ran the wrong way (door shut after a failed or won
+                    // fight, the group stayed locked in the arena).
+                    SetStadiumDoor(_gythEntryDoorGUID, data != IN_PROGRESS);
                     // Start event
                     if (data == IN_PROGRESS)
                         StartNextDialogueText(SAY_NEFARIUS_INTRO_1);
@@ -574,7 +579,7 @@ public:
                     {
                         // Event complete: remove the summoned spectators
                         DespawnStadiumSpectators();
-                        DoUseDoorOrButton(_gythExitDoorGUID);
+                        SetStadiumDoor(_gythExitDoorGUID, true);
                         _stadiumEvadeWatch.clear();
                         _stadiumSeenInCombat.clear();
                     }
@@ -932,6 +937,7 @@ public:
             {
                 _stadiumCheckTimer = 1000;
                 CheckStadiumCreatures();
+                CheckStadiumDoors();
             }
             else
                 _stadiumCheckTimer -= diff;
@@ -1228,6 +1234,22 @@ public:
                 if (Creature* spectator = instance->GetCreature(guid))
                     spectator->DespawnOrUnsummon();
             _stadiumSpectatorGUIDs.clear();
+        }
+
+        // Explicit door state (open = GO_STATE_ACTIVE, shut = GO_STATE_READY), the loot state is not touched.
+        void SetStadiumDoor(ObjectGuid const& guid, bool open)
+        {
+            if (GameObject* door = instance->GetGameObject(guid))
+                door->SetGoState(open ? GO_STATE_ACTIVE : GO_STATE_READY);
+        }
+
+        // Once a second: the arena doors follow the event state whatever happened to them (self-heal).
+        void CheckStadiumDoors()
+        {
+            uint32 const state = _encounter[TYPE_STADIUM];
+            SetStadiumDoor(_gythEntryDoorGUID, state != IN_PROGRESS);
+            if (state == DONE)
+                SetStadiumDoor(_gythExitDoorGUID, true);
         }
 
         void DoSendNextStadiumWave()
