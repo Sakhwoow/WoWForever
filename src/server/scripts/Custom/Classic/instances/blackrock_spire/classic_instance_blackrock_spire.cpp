@@ -575,6 +575,8 @@ public:
                         // Event complete: remove the summoned spectators
                         DespawnStadiumSpectators();
                         DoUseDoorOrButton(_gythExitDoorGUID);
+                        _stadiumEvadeWatch.clear();
+                        _stadiumSeenInCombat.clear();
                     }
                     else if (data == FAIL)
                     {
@@ -586,6 +588,8 @@ public:
                         if (Creature* gyth = instance->GetCreature(_gythGUID))
                             gyth->DespawnOrUnsummon();
                         DespawnStadiumSpectators();
+                        // Also every watched summon: the Rend that Gyth calls is not _rendGUID (that one is the original, long gone)
+                        DespawnWatchedStadiumCreatures();
 
                         _stadiumEventTimer = 0;
                         _stadiumMobsAlive = 0;
@@ -1303,36 +1307,54 @@ public:
                 _stadiumEventTimer = 60000;
         }
 
+        // Despawns every watched stadium summon (Rend called by Gyth, Gyth, the wave mobs) and forgets them, so a failed
+        // run leaves nothing behind that could fail the next one.
+        void DespawnWatchedStadiumCreatures()
+        {
+            for (ObjectGuid const& guid : _stadiumEvadeWatch)
+                if (Creature* creature = instance->GetCreature(guid))
+                    creature->DespawnOrUnsummon();
+            _stadiumEvadeWatch.clear();
+            _stadiumSeenInCombat.clear();
+        }
+
         // Replaces VMaNGOS InstanceData::OnCreatureEvade (no TC hook): a summoned stadium creature that evades fails the event.
+        // UNIT_STATE_EVADE lasts only while the creature walks home, which can be well under the 1 s poll (a boss that
+        // resets next to its home position is back before the next look). So a creature seen in combat that is alive and
+        // out of combat later counts as reset as well: that stays true after the walk home, unlike the evade state.
         // Also emulates OPTION_AGGRO_TOGETHER for the wave groups.
         void CheckStadiumCreatures()
         {
-            std::vector<ObjectGuid> watch = _stadiumEvadeWatch;
-            _stadiumEvadeWatch.clear();
             bool failed = false;
-            for (ObjectGuid const& guid : watch)
+            std::vector<ObjectGuid> alive;
+            for (ObjectGuid const& guid : _stadiumEvadeWatch)
             {
                 Creature* creature = instance->GetCreature(guid);
                 if (!creature || !creature->IsAlive())
-                    continue;
-
-                if (!failed && creature->IsInEvadeMode())
                 {
-                    SetData(TYPE_STADIUM, FAIL);
-                    creature->DespawnOrUnsummon();
+                    _stadiumSeenInCombat.erase(std::remove(_stadiumSeenInCombat.begin(), _stadiumSeenInCombat.end(), guid), _stadiumSeenInCombat.end());
+                    continue;
+                }
+
+                bool const seenInCombat = std::find(_stadiumSeenInCombat.begin(), _stadiumSeenInCombat.end(), guid) != _stadiumSeenInCombat.end();
+                if (creature->IsInEvadeMode() || (seenInCombat && !creature->IsInCombat()))
                     failed = true;
-                    continue;
-                }
+                else if (creature->IsInCombat() && !seenInCombat)
+                    _stadiumSeenInCombat.push_back(guid);
 
-                if (failed)
-                {
-                    // VMaNGOS: every other stadium creature evades as well and is despawned in OnCreatureEvade
-                    creature->DespawnOrUnsummon();
-                    continue;
-                }
-
-                _stadiumEvadeWatch.push_back(guid);
+                alive.push_back(guid);
             }
+
+            if (failed)
+            {
+                // VMaNGOS: every stadium creature evades as well and is despawned in OnCreatureEvade
+                _stadiumEvadeWatch = std::move(alive);
+                DespawnWatchedStadiumCreatures();
+                SetData(TYPE_STADIUM, FAIL);
+                return;
+            }
+
+            _stadiumEvadeWatch = std::move(alive);
 
             for (auto itr = _stadiumWaveGroups.begin(); itr != _stadiumWaveGroups.end();)
             {
@@ -1413,6 +1435,7 @@ public:
         std::list<ObjectGuid> _rookeryEggGUIDs;     // VMaNGOS GetRookeryEggGUIDList() - used by scripts outside this folder
         std::vector<ObjectGuid> _stadiumSpectatorGUIDs;
         std::vector<ObjectGuid> _stadiumEvadeWatch;
+        std::vector<ObjectGuid> _stadiumSeenInCombat;
         std::vector<std::vector<ObjectGuid>> _stadiumWaveGroups;
 
         bool _bannokSpawned;
