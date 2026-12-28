@@ -854,7 +854,7 @@ void BattlePetMgr::SummonPet(ObjectGuid guid)
     Player* player = _owner->GetPlayer();
     player->SetBattlePetData(pet);
 
-    CastSpellExtraArgs args;
+    CastSpellExtraArgs args(TRIGGERED_IGNORE_REAGENT_COST); // #280: спутники Дедушки Зимы требуют снежок (17202), из журнала питомцев реагенты не нужны
     uint32 summonSpellId = speciesEntry->SummonSpellID;
     if (!summonSpellId)
     {
