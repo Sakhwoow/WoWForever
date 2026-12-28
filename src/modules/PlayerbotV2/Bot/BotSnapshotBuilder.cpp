@@ -10103,10 +10103,17 @@ std::shared_ptr<BotSnapshot const> BotSnapshotBuilder::Build(Player* p, BotAI* b
             if (tmpl->GetClass() == ITEM_CLASS_WEAPON || inv == INVTYPE_SHIELD || inv == INVTYPE_HOLDABLE
                 || inv == INVTYPE_WEAPONOFFHAND || inv == INVTYPE_RANGED || inv == INVTYPE_RANGEDRIGHT || inv == INVTYPE_THROWN)
                 return true;
-            // Armor and jewelry: wanted for an empty slot or above the
-            // lowest worn item of the slot(s) it fits.
+            // Armor and jewelry: wanted for an empty slot, above the lowest worn
+            // item of the slot(s) it fits, or better than a worn one by the stats
+            // of the human's spec. Item level alone let a bot need a level 46
+            // agility / spell power chain while the human shaman wore a level 50
+            // stamina amulet.
+            uint8 const cls = human->GetClass();
+            uint8 const level = human->GetLevel();
+            uint16 const spec = uint16(::Playerbot::Classic::EffectiveSpecId(human));
             uint32 lowest = std::numeric_limits<uint32>::max();
             bool fits = false;
+            bool better = false;
             for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
             {
                 if (!InvTypeMatchesSlot(inv, slot)) continue;
@@ -10114,8 +10121,12 @@ std::shared_ptr<BotSnapshot const> BotSnapshotBuilder::Build(Player* p, BotAI* b
                 Item const* worn = human->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
                 if (!worn) return true;
                 lowest = std::min(lowest, worn->GetItemLevel(human));
+                // A worn random-suffix piece has no stats on its template: nothing to compare with.
+                if (!better && worn->GetTemplate()->GetStatModifierBonusStat(0) >= 0)
+                    better = ::Playerbot::Gear::ScoreItemRaid(tmpl, cls, spec, level, slot)
+                        > ::Playerbot::Gear::ScoreItemRaid(worn->GetTemplate(), cls, spec, level, slot);
             }
-            return fits && tmpl->GetBaseItemLevel() > lowest;
+            return fits && (better || tmpl->GetBaseItemLevel() > lowest);
         };
         for (LootRoll* roll : p->GetLootRolls())
         {
