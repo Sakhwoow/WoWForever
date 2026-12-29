@@ -22191,6 +22191,38 @@ bool Player::Satisfy(AccessRequirement const* ar, uint32 target_map, TransferAbo
                     missingQuest = ar->quest_A;
                 else if (GetTeam() == HORDE && ar->quest_H && !GetQuestRewardStatus(ar->quest_H))
                     missingQuest = ar->quest_H;
+
+                // Forever #374: a companion bot never did the attunement quest or carries the key item (Drakefire Amulet for
+                // Onyxia's Lair), so it was refused at the door while its owner stood inside. A bot in a group with a real player
+                // who does meet the item and quest requirement follows that player in.
+                if ((missingItem || missingQuest) && GetSession() && GetSession()->IsBot() && group)
+                {
+                    for (GroupReference const& itr : group->GetMembers())
+                    {
+                        Player const* member = itr.GetSource();
+                        if (!member || member == this || !member->GetSession() || member->GetSession()->IsBot())
+                            continue;
+
+                        bool memberItemOk = true;
+                        if (ar->item)
+                            memberItemOk = member->HasItemCount(ar->item) || (ar->item2 && member->HasItemCount(ar->item2));
+                        else if (ar->item2)
+                            memberItemOk = member->HasItemCount(ar->item2);
+
+                        bool memberQuestOk = true;
+                        if (member->GetTeam() == ALLIANCE && ar->quest_A)
+                            memberQuestOk = member->GetQuestRewardStatus(ar->quest_A);
+                        else if (member->GetTeam() == HORDE && ar->quest_H)
+                            memberQuestOk = member->GetQuestRewardStatus(ar->quest_H);
+
+                        if (memberItemOk && memberQuestOk)
+                        {
+                            missingItem = 0;
+                            missingQuest = 0;
+                            break;
+                        }
+                    }
+                }
             }
 
             Player* leader = this;
