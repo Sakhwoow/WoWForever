@@ -404,6 +404,7 @@ public:
                     break;
                 case GO_GYTH_COMBAT_DOOR:
                     _gythCombatDoorGUID = go->GetGUID();
+                    go->SetGoState(GetData(TYPE_STADIUM) == IN_PROGRESS && _stadiumWaves > 0 ? GO_STATE_ACTIVE : GO_STATE_READY);
                     break;
                 case GO_GYTH_EXIT_DOOR:
                     _gythExitDoorGUID = go->GetGUID();
@@ -572,6 +573,9 @@ public:
                     // in that window did nothing and every later one then ran the wrong way (door shut after a failed or won
                     // fight, the group stayed locked in the arena).
                     SetStadiumDoor(_gythEntryDoorGUID, data != IN_PROGRESS);
+                    // Wave door (194,-420): the waves come in through it, so it is open only while the event runs. It used to be
+                    // toggled once per wave; after a reset in the middle of the event it stayed open (both grates open).
+                    SetStadiumDoor(_gythCombatDoorGUID, false);
                     // Start event
                     if (data == IN_PROGRESS)
                         StartNextDialogueText(SAY_NEFARIUS_INTRO_1);
@@ -1248,6 +1252,7 @@ public:
         {
             uint32 const state = _encounter[TYPE_STADIUM];
             SetStadiumDoor(_gythEntryDoorGUID, state != IN_PROGRESS);
+            SetStadiumDoor(_gythCombatDoorGUID, state == IN_PROGRESS && _stadiumWaves > 0);
             if (state == DONE)
                 SetStadiumDoor(_gythExitDoorGUID, true);
         }
@@ -1292,7 +1297,7 @@ public:
                         _stadiumWaveGroups.push_back(std::move(waveGroup));
                 }
 
-                DoUseDoorOrButton(_gythCombatDoorGUID);
+                SetStadiumDoor(_gythCombatDoorGUID, true);
             }
             // All waves are cleared - start Gyth intro
             else if (_stadiumWaves == MAX_STADIUM_WAVES)
@@ -1317,7 +1322,7 @@ public:
                 // TODO(classic): Rend is summoned by Gyth's own script, which is not part of the VMaNGOS scripts folder.
                 _stadiumMobsAlive = 2;
 
-                DoUseDoorOrButton(_gythCombatDoorGUID);
+                SetStadiumDoor(_gythCombatDoorGUID, true);
             }
 
             ++_stadiumWaves;
