@@ -472,7 +472,7 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
                             sScriptMgr->OnPacketReceive(this, *packet);
                             opHandle->Call(this, *packet);
                         }
-                        else if (packet->GetOpcode() != CMSG_LOOT_ITEM) // a dropped auto loot repeat (see EvaluateOpcode) is only skipped
+                        else if (packet->GetOpcode() != CMSG_LOOT_ITEM && packet->GetOpcode() != CMSG_SET_LOOT_METHOD) // a dropped repeat (see EvaluateOpcode) is only skipped
                             processedPackets = MAX_PROCESSED_PACKETS_IN_SAME_WORLDSESSION_UPDATE;   // break out of packet processing loop
                     }
                     // lag can cause STATUS_LOGGEDIN opcodes to arrive after the player started a transfer
@@ -1722,11 +1722,14 @@ bool WorldSession::DosProtection::EvaluateOpcode(WorldPacket& p, time_t time) co
     // item it cannot take. At a high frame rate with a few such items that still passes any fixed limit (Discord 11-22: 148 fps,
     // three "can't carry any more" items, kicked). Every one of those requests only earns an error answer, so the extra ones are
     // dropped for the rest of the second instead of kicking a player who did nothing wrong.
-    if (p.GetOpcode() == CMSG_LOOT_ITEM)
+    // Loot method addons repeat CMSG_SET_LOOT_METHOD on every roster update while a group is being formed (#335: a party with
+    // its first bot, four requests in one second, kicked). The first ones already applied the setting, so drop the rest too.
+    if (p.GetOpcode() == CMSG_LOOT_ITEM || p.GetOpcode() == CMSG_SET_LOOT_METHOD)
     {
         if (packetCounter.amountCounter == maxPacketCounterAllowed + 1)
-            TC_LOG_DEBUG("network", "AntiDOS: Account {}, Character: {}, more than {} CMSG_LOOT_ITEM this second, the rest are dropped",
-                Session->GetAccountId(), Session->GetPlayerName(), maxPacketCounterAllowed);
+            TC_LOG_DEBUG("network", "AntiDOS: Account {}, Character: {}, more than {} {} this second, the rest are dropped",
+                Session->GetAccountId(), Session->GetPlayerName(), maxPacketCounterAllowed,
+                opcodeTable[static_cast<OpcodeClient>(p.GetOpcode())]->Name);
         return false;
     }
 
