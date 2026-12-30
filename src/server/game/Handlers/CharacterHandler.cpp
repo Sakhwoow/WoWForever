@@ -1510,8 +1510,32 @@ void WorldSession::AbortLogin(WorldPackets::Character::LoginFailureReason reason
     SendPacket(WorldPackets::Character::CharacterLoginFailed(reason).Write());
 }
 
+// The saved key bindings (account type 2, character type 3) straight to the client, as the reply to CMSG_REQUEST_ACCOUNT_DATA would
+// (SMSG_UPDATE_ACCOUNT_DATA), with a fresh time so the client takes this copy over the one in its cache (#513). Never SendAccountDataTimes in
+// the world: see HandleLoadScreenOpcode (#198). Nothing goes out when none are saved.
+void WorldSession::SendSavedBindings(char const* why)
+{
+    for (AccountDataType type : { GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
+    {
+        AccountData& bindings = _accountData[type];
+        if (bindings.Data.empty())
+            continue;
+
+        if (GetClientBuild() >= 71139)
+            bindings.Time = std::max(bindings.Time, SystemTimePoint::clock::to_time_t(GameTime::GetSystemTime()));
+
+        // #198 diagnostics (temporary, see EMDIAG in SendAccountDataTimes)
+        TC_LOG_ERROR("network", "EMDIAG push: account {}, char {}, build {}, type {}, stored time {}, stored size {}, after {}",
+            GetAccountId(), _player ? _player->GetGUID().GetCounter() : 0, GetClientBuild(), uint32(type), bindings.Time, bindings.Data.size(), why);
+        SendAccountData(type);
+    }
+}
+
 void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreenNotify& loadingScreenNotify)
 {
+    if (loadingScreenNotify.Showing)
+        _bindingsRepushLeft = 0;                            // a new loading screen: its own end sends the bindings again (#394)
+
     // the Discord bot's chat channel (DiscordChannel.h) is joined once the client finished loading: joined during the login itself
     // the channel showed incoming messages but the client could not type into it (/6 did nothing, GetChannelName(6) was 0)
     if (!loadingScreenNotify.Showing && _player && _player->IsInWorld())
@@ -1526,21 +1550,14 @@ void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreen
         // with a mask of the two bindings types only, the other types going out as 0). So no times packet in the world: the saved
         // bindings go to the client directly, as the reply to CMSG_REQUEST_ACCOUNT_DATA would (SMSG_UPDATE_ACCOUNT_DATA). Nothing goes
         // out when none are saved.
-        for (AccountDataType type : { GLOBAL_BINDINGS_CACHE, PER_CHARACTER_BINDINGS_CACHE })
-        {
-            AccountData& bindings = _accountData[type];
-            if (bindings.Data.empty())
-                continue;
+        SendSavedBindings("loading screen");
 
-            // As #513 at login (SendAccountDataTimes): a fresh time, so the client takes this copy over the one in its cache
-            if (GetClientBuild() >= 71139)
-                bindings.Time = std::max(bindings.Time, SystemTimePoint::clock::to_time_t(GameTime::GetSystemTime()));
-
-            // #198 diagnostics (temporary, see EMDIAG in SendAccountDataTimes)
-            TC_LOG_ERROR("network", "EMDIAG push: account {}, char {}, build {}, type {}, stored time {}, stored size {}",
-                GetAccountId(), _player->GetGUID().GetCounter(), GetClientBuild(), uint32(type), bindings.Time, bindings.Data.size());
-            SendAccountData(type);
-        }
+        // #394: the client's own Lua (Blizzard_RPE_TurnStrafe calls UpdateTurnStrafeBindingsForCharacter after PLAYER_ENTERING_WORLD, a few
+        // seconds after the world is shown, see the movekeys part of the ForeverBots add-on) puts its movement preset back at a moment the
+        // server cannot see: one send right at the end of the loading screen can land before it (Warsong Gulch, 30.12.2026: Q and E back
+        // to movement although the saved bindings had gone out). The same copy goes out twice more, 2 and 6 seconds later (WorldSession::Update).
+        _bindingsRepushLeft = 2;
+        _bindingsRepushTimer = 2000;
 
         // Message of the day (worldserver.conf Motd, .server set motd), once per login, as system messages: the client shows those
         // (it showed nothing of SMSG_MOTD sent during the login)

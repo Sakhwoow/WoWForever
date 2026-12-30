@@ -1148,6 +1148,7 @@ class TC_GAME_API WorldSession
         void SetAccountData(AccountDataType type, time_t time, std::string const& data);
         void SendAccountDataTimes(ObjectGuid playerGuid, uint32 mask);
         void SendAccountData(AccountDataType type);
+        void SendSavedBindings(char const* why);
         void LoadAccountData(PreparedQueryResult result, uint32 mask);
 
         void LoadTutorialsData(PreparedQueryResult result);
@@ -2177,6 +2178,8 @@ class TC_GAME_API WorldSession
         rbac::RBACData* _RBACData;
         uint32 expireTime;
         std::atomic<bool> forceExit;
+        uint32 _bindingsRepushTimer = 0;    // ms until the next repeat of the saved key bindings after a loading screen (#394)
+        uint8 _bindingsRepushLeft = 0;      // repeats still due
         bool _motdPending = false;          // MOTD due once the client's loading screen after the login is gone
         uint8 _pendingCampfireRestStandState = 0;   // a sit state whose camp rest waits for a seat move to land (0 = none)
         uint32 _barberApplyMs = 0;          // game time (ms) of the last accepted barber shop apply; the client sends one per model
