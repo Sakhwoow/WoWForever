@@ -387,6 +387,21 @@ bool WorldSession::Update(uint32 diff, PacketFilter& updater)
             _classicCharacterMailDataTimer -= diff;
     }
 
+    // #394: repeats of the saved key bindings after a loading screen (HandleLoadScreenOpcode)
+    if (_bindingsRepushLeft && updater.ProcessUnsafe())
+    {
+        if (!_player || !_player->IsInWorld())
+            _bindingsRepushLeft = 0;
+        else if (_bindingsRepushTimer <= diff)
+        {
+            SendSavedBindings("repeat");
+            if (--_bindingsRepushLeft)
+                _bindingsRepushTimer = 4000;
+        }
+        else
+            _bindingsRepushTimer -= diff;
+    }
+
     // Classic 1.60: finish a character delete once the bot playing that character has left the world (HandleCharDeleteOpcode)
     if (!_pendingCharDelete.IsEmpty() && updater.ProcessUnsafe())
     {
