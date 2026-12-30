@@ -210,10 +210,11 @@ enum EnchantmentSlot : uint16
     MAX_ENCHANTMENT_SLOT            = 13
 };
 
-// Classic 1.60 (WoW Forever): a weapon holds an imbue (poison, shaman imbue, firestone: SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY_2) and a
-// temporary enchant (sharpening stone, weightstone, oil, lure: SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY) at once. Official 1.60.1 sniffs
-// report the imbue in slot 8 and the temporary enchant in slot 1 (SMSG_ENCHANTMENT_LOG). Retail's random property slots start at 8
-// and are not used by this core.
+// Classic 1.60 (WoW Forever): a weapon holds an imbue (rogue poisons, shaman imbues, firestone, spellstone: SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY_2)
+// and a temporary enchant (sharpening stones, weightstones, oils, fishing lures: SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY) at the same time. Live
+// 1.60.1 live (SMSG_ENCHANTMENT_LOG, builds 71309 and 71346) report every imbue in slot 8 and every stone, oil and lure in slot 1, and show
+// both on one weapon (for example a poison and a sharpening stone ten seconds apart). Retail's random property slots start at 8; this core
+// never fills them. Taken from Sakhwoow/WoWForever 03dc896 by PlayDargoon (GPL-2.0).
 inline constexpr EnchantmentSlot IMBUE_ENCHANTMENT_SLOT = PROP_ENCHANTMENT_SLOT_0;
 
 inline constexpr bool IsWeaponBuffEnchantmentSlot(uint32 slot)

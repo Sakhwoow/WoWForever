@@ -145,8 +145,22 @@ void InstanceLockMgr::Load()
             // Mark instance id as being used
             sMapMgr->RegisterInstanceId(instanceId);
 
+            // A lock saved for a map or difficulty the game tables do not have now: the MapDifficulty rows of a raid locked by a
+            // TACT key the extraction did not know (Hyjal Summit 2981 and The Barrow Deeps 3052 when the key download failed,
+            // ysy0312 2026-12-21). MapDb2Entries asserts on it, and the server stopped at every start. The row is kept: once the
+            // tables are extracted with the key, the lockout is read again with its expiry and progress.
+            MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+            MapDifficultyEntry const* mapDifficulty = sDB2Manager.GetMapDifficultyData(mapId, difficulty);
+            if (!mapEntry || !mapDifficulty)
+            {
+                TC_LOG_ERROR("instance.locks", "Instance lock of player {} for map {} difficulty {} (instance {}) not loaded: the game tables have no {} "
+                    "for it (a record locked by an encryption key the extraction did not have?). Extract the dbc folder again.",
+                    playerGuid.ToString(), mapId, uint32(difficulty), instanceId, mapEntry ? "MapDifficulty row" : "Map row");
+                continue;
+            }
+
             InstanceLock* instanceLock;
-            if (MapDb2Entries{ mapId, difficulty }.IsInstanceIdBound())
+            if (MapDb2Entries{ mapEntry, mapDifficulty }.IsInstanceIdBound())
             {
                 auto sharedDataItr = instanceLockDataById.find(instanceId);
                 if (sharedDataItr == instanceLockDataById.end())

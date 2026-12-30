@@ -247,6 +247,7 @@ class TC_GAME_API Item : public Object
         std::vector<int32> const& GetBonusListIDs() const { return m_itemData->ItemBonusKey->BonusListIDs; }
         void SetBonuses(std::vector<int32> bonusListIDs);
         void ClearBonuses();
+        void Unwrap(uint32 entry, ItemFieldFlags flags);        // gift opened: turns back into the item inside
 
         static void DeleteFromDB(CharacterDatabaseTransaction trans, ObjectGuid::LowType itemGuid);
         virtual void DeleteFromDB(CharacterDatabaseTransaction trans);
@@ -279,6 +280,8 @@ class TC_GAME_API Item : public Object
         void SetInTrade(bool b = true) { mb_in_trade = b; }
         bool IsInTrade() const { return mb_in_trade; }
 
+        uint64 CalculateDurabilityRepairCost(Player const* owner, float discount, bool useRateConfig = true) const;
+        // for modules written against the older form: the owner is looked up, and one who is not in the world costs nothing
         uint64 CalculateDurabilityRepairCost(float discount, bool useRateConfig = true) const;
 
         bool HasEnchantRequiredSkill(Player const* player) const;

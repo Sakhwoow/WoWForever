@@ -39,6 +39,7 @@
 #include "StringConvert.h"
 #include "StringFormat.h"
 #include "TokenPackets.h"
+#include "World.h"
 #include "WorldPacket.h"
 #include "World.h"
 #include "WorldSession.h"
@@ -99,6 +100,7 @@ static uint32 GetShopProductPrice(ShopProduct const& product, ObjectGuid target)
 
 namespace
 {
+std::string_view CheckCharacterLoggedOut(uint32 accountId, ObjectGuid character);
 std::string_view CheckCharacterTransfer(uint32 accountId, ObjectGuid character, uint32 destinationRealmAddress);
 bool BeginCharacterTransfer(uint32 accountId, ObjectGuid character, uint32 destinationRealmAddress);
 
@@ -231,12 +233,12 @@ void WorldSession::HandleBattlePayDistributionAssignToTarget(WorldPackets::Battl
         assign.TargetCharacter.GetCounter(), GetAccountId());
     if (!token)
         error = "такого буста нет";
-    else if (!character)
+    else if (!character || !IsLegitCharacterForAccount(assign.TargetCharacter))
         error = "это не ваш персонаж";
     else if ((*character)[0].GetUInt8() >= boostLevel)
         error = "персонаж уже достиг этого уровня";
-    else if (ObjectAccessor::FindConnectedPlayer(assign.TargetCharacter))
-        error = "сначала выйдите из игры этим персонажем";
+    else
+        error = CheckCharacterLoggedOut(GetAccountId(), assign.TargetCharacter);
 
     TC_LOG_INFO("entities.player", "Shop: boost token {} (type {}) for {} by account {}, spec choice {}: {}", tokenId, boostType,
         assign.TargetCharacter.ToString(), GetAccountId(), assign.ProductChoice, error.empty() ? "ok" : error);
@@ -513,9 +515,13 @@ void WorldSession::HandleBattlePayDistributionAssignVas(WorldPackets::BattlePay:
             TC_LOG_ERROR("network", "Shop: {} points of account {} for the failed transfer of {} were NOT returned (key {})", price,
                 GetAccountId(), assign.Character.ToString(), key);
     }
-    else if (price)
-        LoginDatabase.PExecute("INSERT INTO shop_purchase_log (AccountID, ProductID, Price, CharacterGUID) VALUES ({}, {}, {}, {})",
-            GetAccountId(), 900001, price, assign.Character.GetCounter());
+    else
+    {
+        _legitCharacters.erase(assign.Character);
+        if (price)
+            LoginDatabase.PExecute("INSERT INTO shop_purchase_log (AccountID, ProductID, Price, CharacterGUID) VALUES ({}, {}, {}, {})",
+                GetAccountId(), 900001, price, assign.Character.GetCounter());
+    }
     SendPacket(response.Write());
 }
 
@@ -712,6 +718,21 @@ WorldPackets::BattlePay::Purchase MakeShopPurchase(uint64 purchaseId, ShopProduc
     return purchase;
 }
 
+// changing a character in the database: not while it is in the world, is being loaded, or its logout is still being saved
+std::string_view CheckCharacterLoggedOut(uint32 accountId, ObjectGuid character)
+{
+    if (ObjectAccessor::FindConnectedPlayer(character))
+        return "сначала выйдите из игры этим персонажем";
+    if (WorldSession const* session = sWorld->FindSession(accountId); session && session->PlayerLoading())
+        return "персонаж ещё загружается";
+    QueryResult result = CharacterDatabase.PQuery("SELECT online FROM characters WHERE guid = {} AND account = {} AND deleteDate IS NULL", character.GetCounter(), accountId);
+    if (!result)
+        return "это не ваш персонаж";
+    if ((*result)[0].GetUInt8())
+        return "персонаж ещё сохраняется, попробуйте ещё раз";
+    return {};
+}
+
 // realm transfer rules (auth.character_transfer_rule, support site Shop admin -> Transfers): a transfer needs its row
 std::string_view CheckCharacterTransfer(uint32 accountId, ObjectGuid character, uint32 destinationRealmAddress)
 {
@@ -721,8 +742,8 @@ std::string_view CheckCharacterTransfer(uint32 accountId, ObjectGuid character, 
         return "персонаж уже на этом реалме";
     if (!LoginDatabase.PQuery("SELECT 1 FROM realmlist WHERE id = {}", targetRealm))
         return "неизвестный реалм";
-    if (ObjectAccessor::FindConnectedPlayer(character))
-        return "сначала выйдите из игры этим персонажем";
+    if (std::string_view error = CheckCharacterLoggedOut(accountId, character); !error.empty())
+        return error;
     // the loader of the target realm refuses a full account after the character has already left here
     if (QueryResult chars = LoginDatabase.PQuery("SELECT numchars FROM realmcharacters WHERE realmid = {} AND acctid = {}", targetRealm, accountId))
         if (uint32((*chars)[0].GetUInt8()) >= sWorld->getIntConfig(CONFIG_CHARACTERS_PER_REALM))
@@ -771,10 +792,15 @@ bool BeginCharacterTransfer(uint32 accountId, ObjectGuid character, uint32 desti
         "VALUES ({}, {}, {}, {}, '{}', '{}')", accountId, sRealmList->GetCurrentRealmId().Realm, character.GetCounter(),
         Battlenet::RealmHandle(destinationRealmAddress).Realm, escapedName, escapedDump).c_str());
 
-    QueryResult after = LoginDatabase.Query(rows.c_str());
-    if (!after || (*after)[0].GetUInt64() <= (*before)[0].GetUInt64())
+    // the character is removed here only when the whole dump is there
+    QueryResult stored = LoginDatabase.PQuery("SELECT LENGTH(Dump) FROM character_transfer WHERE AccountID = {} AND SourceRealm = {} AND SourceGuid = {} "
+        "AND TargetRealm = {} ORDER BY ID DESC LIMIT 1", accountId, sRealmList->GetCurrentRealmId().Realm, character.GetCounter(),
+        Battlenet::RealmHandle(destinationRealmAddress).Realm);
+    if (!stored || (*stored)[0].GetUInt64() != dump.size())
     {
-        TC_LOG_ERROR("entities.player", "Realm transfer: {} ({}) of account {} was not written, the character stays", name, character.ToString(), accountId);
+        TC_LOG_ERROR("entities.player", "Realm transfer: the dump of {} ({}) of account {} was not stored, the character stays here", name, character.ToString(), accountId);
+        LoginDatabase.DirectPExecute("DELETE FROM character_transfer WHERE AccountID = {} AND SourceRealm = {} AND SourceGuid = {} AND Status = 0",
+            accountId, sRealmList->GetCurrentRealmId().Realm, character.GetCounter());
         return false;
     }
 
@@ -822,6 +848,10 @@ std::string_view CheckShopProduct(ShopProduct const& product, Player const* play
                     return "нельзя телепортироваться в полёте или на транспорте";
                 if (player->GetMap()->Instanceable())
                     return "нельзя телепортироваться из подземелья или с поля боя";
+                break;
+            case ShopAction::Gold:
+                if (player->GetMoney() + uint64(action.Param1) > MAX_MONEY_AMOUNT)
+                    return "персонаж не может нести столько золота";
                 break;
             case ShopAction::Spell:
                 if (player->HasSpell(action.Param1))
@@ -1158,6 +1188,10 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
             result = ShopPurchaseResultError;
         else
         {
+            if (pending.TransferRealmAddress)
+                _legitCharacters.erase(pending.Target);
+
+            if (listing)
             ShopPurchaseState state = GetShopPurchaseState(pending.PurchaseID);
             if (state == ShopPurchaseState::Delivered || state == ShopPurchaseState::Refunded)
             {
