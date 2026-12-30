@@ -32,6 +32,7 @@
 #include "Util.h"
 #include "World.h"
 #include "WorldSession.h"
+#include <atomic>
 
 namespace BattlePets
 {
@@ -43,6 +44,13 @@ std::unordered_map<uint32 /*CreatureID*/, BattlePetSpeciesEntry const*> _battleP
 std::unordered_map<uint32 /*SpellID*/, BattlePetSpeciesEntry const*> _battlePetSpeciesBySpell;
 std::unordered_map<uint32 /*SpeciesID*/, std::unordered_set<uint8 /*breed*/>> _availableBreedsPerSpecies;
 std::unordered_map<uint32 /*SpeciesID*/, uint8 /*quality*/> _defaultQualityPerSpecies;
+
+// Forever #419: PvE and HC share forever_auth.battle_pets, but every worldserver counted guids on its own
+// from MAX(guid) read at startup, so both worlds handed out the same numbers. The duplicate INSERT failed the
+// whole login save transaction and the new pet was gone after relog. Each realm now takes its own residue
+// class modulo BATTLE_PET_GUID_STRIDE, so two worlds can never issue the same guid.
+constexpr uint64 BATTLE_PET_GUID_STRIDE = 16;
+std::atomic<uint64> _nextBattlePetGuid{ 1 };
 }
 
 void BattlePet::CalculateStats()
@@ -96,8 +104,15 @@ void BattlePet::CalculateStats()
 
 void BattlePetMgr::Initialize()
 {
+    uint64 maxGuid = 0;
     if (QueryResult result = LoginDatabase.Query("SELECT MAX(guid) FROM battle_pets"))
-        sObjectMgr->GetGenerator<HighGuid::BattlePet>().Set((*result)[0].GetUInt64() + 1);
+        maxGuid = (*result)[0].GetUInt64();
+
+    uint32 realmId = sRealmList->GetCurrentRealmId().Realm;
+    uint64 realmSlot = realmId % BATTLE_PET_GUID_STRIDE;
+    _nextBattlePetGuid = (maxGuid / BATTLE_PET_GUID_STRIDE + 1) * BATTLE_PET_GUID_STRIDE + realmSlot;
+    TC_LOG_INFO("server.loading", ">> BattlePet guid stride {}: realm {} slot {}, max guid {}, next guid {}",
+        BATTLE_PET_GUID_STRIDE, realmId, realmSlot, maxGuid, _nextBattlePetGuid.load());
 
     for (BattlePetSpeciesEntry const* battlePetSpecies : sBattlePetSpeciesStore)
         if (uint32 creatureId = battlePetSpecies->CreatureID)
@@ -457,7 +472,7 @@ void BattlePetMgr::AddPet(uint32 species, uint32 display, uint16 breed, BattlePe
     if (!battlePetSpecies->GetFlags().HasFlag(BattlePetSpeciesFlags::WellKnown)) // Not learnable
         return;
 
-    ObjectGuid guid = ObjectGuid::Create<HighGuid::BattlePet>(sObjectMgr->GetGenerator<HighGuid::BattlePet>().Generate());
+    ObjectGuid guid = ObjectGuid::Create<HighGuid::BattlePet>(_nextBattlePetGuid.fetch_add(BATTLE_PET_GUID_STRIDE));
 
     BattlePet& pet = _pets[guid.GetCounter()];
     pet.PacketInfo.Guid = guid;
