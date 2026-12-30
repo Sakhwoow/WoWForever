@@ -41,7 +41,6 @@
 #include "TokenPackets.h"
 #include "World.h"
 #include "WorldPacket.h"
-#include "World.h"
 #include "WorldSession.h"
 #include <atomic>
 
@@ -1191,7 +1190,6 @@ void WorldSession::HandleBattlePayConfirmPurchaseResponse(WorldPackets::BattlePa
             if (pending.TransferRealmAddress)
                 _legitCharacters.erase(pending.Target);
 
-            if (listing)
             ShopPurchaseState state = GetShopPurchaseState(pending.PurchaseID);
             if (state == ShopPurchaseState::Delivered || state == ShopPurchaseState::Refunded)
             {
