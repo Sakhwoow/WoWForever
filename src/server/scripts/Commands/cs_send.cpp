@@ -16,12 +16,14 @@
  */
 
 #include "ScriptMgr.h"
+#include "CharacterCache.h"
 #include "Chat.h"
 #include "ChatCommand.h"
 #include "DatabaseEnv.h"
 #include "Item.h"
 #include "Language.h"
 #include "Mail.h"
+#include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "RBAC.h"
@@ -103,11 +105,25 @@ public:
     // Send items by mail
     static bool HandleSendItemsCommand(ChatHandler* handler, char const* args)
     {
-        // format: name "subject text" "mail text" item1[:count1] item2[:count2] ... item12[:count12]
-        Player* receiver;
+        // format: name|guid "subject text" "mail text" item1[:count1] item2[:count2] ... item12[:count12]
+        Player* receiver = nullptr;
         ObjectGuid receiverGuid;
         std::string receiverName;
-        if (!handler->extractPlayerTarget((char*)args, &receiver, &receiverGuid, &receiverName))
+        // First names repeat between characters (surnames tell them apart), so a plain number is a character guid,
+        // as "send money" already accepts. A character name cannot consist of digits.
+        if (Optional<ObjectGuid::LowType> lowGuid = Trinity::StringTo<ObjectGuid::LowType>(std::string_view(args, strcspn(args, " "))))
+        {
+            receiverGuid = ObjectGuid::Create<HighGuid::Player>(*lowGuid);
+            if (!sCharacterCache->GetCharacterNameByGuid(receiverGuid, receiverName))
+            {
+                handler->SendSysMessage(LANG_PLAYER_NOT_FOUND);
+                handler->SetSentErrorMessage(true);
+                return false;
+            }
+            receiver = ObjectAccessor::FindPlayer(receiverGuid);
+            strtok((char*)args, " ");   // consume the target, the rest is parsed as before
+        }
+        else if (!handler->extractPlayerTarget((char*)args, &receiver, &receiverGuid, &receiverName))
             return false;
 
         char* tail1 = strtok(nullptr, "");
