@@ -35120,8 +35120,9 @@ namespace StackLimit
         if (!player || base <= 1)
             return base;
 
-        // ammo keeps its own stack size (200), the shop expansion does not touch it
-        if (proto->GetClass() == ITEM_CLASS_PROJECTILE)
+        // the shop expansion applies only to items the item data raises to MaxTier (default stack 20 or less),
+        // items with their own stack size (100, 200, 250, ammo 1000, ...) keep it
+        if (base != MaxTier)
             return base;
 
         ObjectGuid::LowType guid = player->GetGUID().GetCounter();
@@ -35138,8 +35139,9 @@ namespace StackLimit
         if (base <= 1)
             return base;
 
-        // ammo keeps its own stack size (200), the shop expansion does not touch it
-        if (proto->GetClass() == ITEM_CLASS_PROJECTILE)
+        // the shop expansion applies only to items the item data raises to MaxTier (default stack 20 or less),
+        // items with their own stack size (100, 200, 250, ammo 1000, ...) keep it
+        if (base != MaxTier)
             return base;
 
         EnsureLoaded(guid);
