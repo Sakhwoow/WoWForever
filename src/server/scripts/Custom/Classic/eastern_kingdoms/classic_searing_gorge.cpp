@@ -210,8 +210,8 @@ struct classic_npc_dying_archaeologist : public ScriptedAI
             for (QuestMenuItem const& item : keep)
                 questMenu.AddMenuItem(item.QuestId, item.QuestIcon);
         }
-        // He has only the quest giver flag: the client talks to him with QUEST_GIVER_HELLO, so answer as a quest giver does,
-        // not with a gossip message (keeper board #166, the same class as The Great Masquerade)
+        // He has only the quest giver flag: the client talks to him with QUEST_GIVER_HELLO, so answer as a quest giver does, with the
+        // quest window, not a gossip text (PlayDargoon, Sakhwoow/WoWForever 18ef687, GPL-2.0)
         player->SendPreparedQuest(me);
         return true;
     }

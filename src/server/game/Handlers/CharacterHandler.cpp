@@ -425,6 +425,10 @@ void WorldSession::HandleCharEnum(CharacterDatabaseQueryHolder const& holder)
     charEnum.IsDeletedCharacters = static_cast<EnumCharactersQueryHolder const&>(holder).IsDeletedCharacters();
     charEnum.ClassDisableMask = sWorld->getIntConfig(CONFIG_CHARACTER_CREATING_DISABLED_CLASSMASK);
 
+    // Classic 1.60 uses super districts: without this flag the client asks for the last played realm before it creates a character
+    // (TrinityCore 12.1.7, 6c52bcd5c6) and then stays on the creation screen; the player is already on the realm to create it on
+    charEnum.IsPreferredLocality = true;
+
     if (!charEnum.IsDeletedCharacters)
         _legitCharacters.clear();
 
@@ -1002,7 +1006,11 @@ void WorldSession::HandleCharCreateOpcode(WorldPackets::Character::CreateCharact
             return;
         }
     }
-    else if (ClassAvailability const* classExpansionRequirement = sObjectMgr->GetClassExpansionRequirementFallback(charCreate.CreateInfo->Class))
+    // Classic 1.60: the class fallback is only for a race that lists no classes at all. A race with a class list (the 56 pairs of the
+    // official realm, class_expansion_requirement) takes only the classes on it, so a crafted packet cannot make a Tauren Paladin.
+    else if (ClassAvailability const* classExpansionRequirement = std::ranges::none_of(sObjectMgr->GetRaceClassRequirements(),
+        [race = charCreate.CreateInfo->Race](RaceClassAvailability const& raceClasses) { return raceClasses.RaceID == race && !raceClasses.Classes.empty(); })
+        ? sObjectMgr->GetClassExpansionRequirementFallback(charCreate.CreateInfo->Class) : nullptr)
     {
         if (classExpansionRequirement->MinActiveExpansionLevel > GetExpansion() || classExpansionRequirement->AccountExpansionLevel > GetAccountExpansion())
         {
@@ -2460,6 +2468,7 @@ void WorldSession::HandleAlterAppearance(WorldPackets::Character::AlterApperance
     _barberApplyMs = GameTime::GetGameTimeMS();
 
     _player->ModifyMoney(-cost);                     // it isn't free
+    _player->SaveSoon();
     _player->UpdateCriteria(CriteriaType::MoneySpentAtBarberShop, cost);
 
     Races const race = Races(_player->GetRace());

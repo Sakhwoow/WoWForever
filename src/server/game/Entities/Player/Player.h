@@ -1405,6 +1405,7 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
         PetStable const* GetPetStable() const { return m_petStable.get(); }
         void AddPetToUpdateFields(PetStable::PetInfo const& pet, PetSaveMode slot, PetStableFlags flags);
         void UpdateStablePetLoyalty(uint32 petNumber, uint8 loyaltyLevel, int32 loyaltyPoints);   // Classic 1.60 hunter pet loyalty
+        void UpdateStablePetExperience(uint32 petNumber, uint8 level, uint32 experience);
         void SetPetSlot(uint32 petNumber, PetSaveMode dstPetSlot);
         uint8 GetNumStableSlots() const { return m_activePlayerData->NumStableSlots; }
         void SetNumStableSlots(uint8 slots);
@@ -2845,6 +2846,8 @@ class TC_GAME_API Player final : public Unit, public GridObject<Player>
 
         uint32 GetSaveTimer() const { return m_nextSave; }
         void SetSaveTimer(uint32 timer) { m_nextSave = timer; }
+        // Full save in the next update, after the current action is done. For things a crash must not take back or split in two.
+        void SaveSoon() { if (IsInWorld()) m_nextSave = 1; }
 
         void SaveRecallPosition()
         {
