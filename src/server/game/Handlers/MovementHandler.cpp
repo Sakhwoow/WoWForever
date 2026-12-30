@@ -741,7 +741,9 @@ void WorldSession::HandleMovementOpcode(OpcodeClient opcode, MovementInfo& movem
                 // NOTE: this is actually called many times while falling, so the repop is requested once per teleport.
                 // Falling out of the world is not the player's fault: an alive player goes back to the nearest graveyard
                 // instead of dying (RepopAtGraveyard revives at the teleport when he is below the map's minimum height)
-                if (plrMover->IsAlive() && !plrMover->IsBeingTeleported())
+                // A ghost falls out of the world the same way (#401: a released Paladin ghost fell from the floor to z -3782 and stayed
+                // there for over a minute, because only live players were taken back); the graveyard teleport revives him, as for a live one
+                if ((plrMover->IsAlive() || plrMover->HasPlayerFlag(PLAYER_FLAGS_GHOST)) && !plrMover->IsBeingTeleported())
                 {
                     TC_LOG_DEBUG("entities.player.falldamage", "FALLDAMAGE Below map. Map min height: {} , Player debug info:\n{}", minHeight, plrMover->GetDebugInfo());
                     plrMover->SetPlayerFlag(PLAYER_FLAGS_IS_OUT_OF_BOUNDS);
