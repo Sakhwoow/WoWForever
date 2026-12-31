@@ -17,6 +17,15 @@ namespace Playerbot::Raid {
                      250076, 250075, 250077,             // Ancient of Decay, Gharalis, Kathris
                      8387011, 8387012, 8387013,          // the Council of Thorns
                      250078, 8387015 };                  // Nythus, the Wild King
+
+        // ---------------------------------------------------------------------------------------------------------------
+        // TRACKER STILLWIND (250074). Freezing Arrow 1288850 in the Frosted phase drops a Freezing Trap 8387110 (an invisible creature
+        // that never fights, classic_npc_hyjal_freezing_trap) under 2 random raiders; it arms after 3 s and the first one within 2.5 y
+        // sets it off: Freezing Trap 1294353, 2000 % of the creature spell damage (about 67k at level 63) plus a 6 s stun on everyone
+        // within its 3 y radius (index 15) and their hit box. Issue #442, Server.log 31.12 21:15-21:22: the bots stood still, each
+        // trap killed 1-6 of them (up to 4.5 y off the trap), 24 deaths in two pulls. Everybody walks out at once, before it arms,
+        // and keeps clear while it lies there (the circle goes away about 1 s after the trap fires; the ice patch it leaves is not covered).
+        r.avoidCreature.push_back({ 8387110, 7.0f, Who::Anyone });
     }
 
     void RegisterBarrowDeeps(RaidRules& r)
