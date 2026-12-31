@@ -49,6 +49,7 @@
 #include <array>
 #include <list>
 #include <memory>
+#include <set>
 #include <vector>
 
 using namespace ClassicBlackrockSpire;
@@ -343,6 +344,10 @@ public:
         {
             InstanceScript::OnCreatureRemove(creature);
             _encounterTracker.OnCreatureRemove(creature);
+
+            // A grid reload makes a new object (and a new GUID) for every room mob, so the old GUIDs go away here
+            if (creature->GetEntry() == NPC_BLACKHAND_SUMMONER || creature->GetEntry() == NPC_BLACKHAND_VETERAN)
+                _roomEventMobGUIDs.remove(creature->GetGUID());
         }
 
         void AfterDataLoad() override
@@ -436,13 +441,13 @@ public:
                     if (GetData(TYPE_DRAKKISATH) == DONE)
                         go->SetGoState(GO_STATE_ACTIVE);
                     break;
-                case GO_ROOM_1_RUNE: _roomRuneGUID[0] = go->GetGUID(); break;
-                case GO_ROOM_2_RUNE: _roomRuneGUID[1] = go->GetGUID(); break;
-                case GO_ROOM_3_RUNE: _roomRuneGUID[2] = go->GetGUID(); break;
-                case GO_ROOM_4_RUNE: _roomRuneGUID[3] = go->GetGUID(); break;
-                case GO_ROOM_5_RUNE: _roomRuneGUID[4] = go->GetGUID(); break;
-                case GO_ROOM_6_RUNE: _roomRuneGUID[5] = go->GetGUID(); break;
-                case GO_ROOM_7_RUNE: _roomRuneGUID[6] = go->GetGUID(); break;
+                case GO_ROOM_1_RUNE: OnRoomRuneCreate(0, go); break;
+                case GO_ROOM_2_RUNE: OnRoomRuneCreate(1, go); break;
+                case GO_ROOM_3_RUNE: OnRoomRuneCreate(2, go); break;
+                case GO_ROOM_4_RUNE: OnRoomRuneCreate(3, go); break;
+                case GO_ROOM_5_RUNE: OnRoomRuneCreate(4, go); break;
+                case GO_ROOM_6_RUNE: OnRoomRuneCreate(5, go); break;
+                case GO_ROOM_7_RUNE: OnRoomRuneCreate(6, go); break;
 
                 case GO_ROOKERY_EGG:
                     _rookeryEggGUIDs.push_back(go->GetGUID());
@@ -554,7 +559,8 @@ public:
                     if (data == DONE)
                     {
                         TC_LOG_INFO("scripts.classic", "UBRS room event done: opening Emberseer In ({})", _emberseerInDoorGUID.IsEmpty() ? std::string("door not spawned") : _emberseerInDoorGUID.ToString());
-                        DoUseDoorOrButton(_emberseerInDoorGUID);
+                        // Opened explicitly: the door has a respawn time, a toggle can be lost or undone
+                        HandleGameObject(_emberseerInDoorGUID, true);
                     }
                     _encounter[TYPE_ROOM_EVENT] = data;
                     break;
@@ -690,24 +696,8 @@ public:
         {
             if (type == TYPE_ROOM_EVENT && GetData(TYPE_ROOM_EVENT) == IN_PROGRESS)
             {
-                uint8 notEmptyRoomsCount = 0;
-                for (uint8 i = 0; i < MAX_ROOMS; ++i)
-                {
-                    if (!_roomRuneGUID[i].IsEmpty())        // This check is used, to ensure which runes still need processing
-                    {
-                        _roomEventMobGUIDSorted[i].remove(data);
-                        TC_LOG_INFO("scripts.classic", "UBRS room event: room {} has {} mobs left after {} died", i + 1, _roomEventMobGUIDSorted[i].size(), data.ToString());
-                        if (_roomEventMobGUIDSorted[i].empty())
-                        {
-                            DoUseDoorOrButton(_roomRuneGUID[i]);
-                            _roomRuneGUID[i].Clear();
-                        }
-                        else
-                            ++notEmptyRoomsCount;           // found a not empty room
-                    }
-                }
-                if (!notEmptyRoomsCount)
-                    SetData(TYPE_ROOM_EVENT, DONE);
+                TC_LOG_INFO("scripts.classic", "UBRS room event: room mob {} died", data.ToString());
+                UpdateRoomEvent();
             }
         }
 
@@ -1001,6 +991,19 @@ public:
                     _stadiumEventTimer -= diff;
             }
 
+            // Dragonspire Hall runes: a death report can be missed (a mob gone without dying), so the rooms are also checked
+            // once a second while the event runs
+            if (GetData(TYPE_ROOM_EVENT) == IN_PROGRESS)
+            {
+                if (_roomEventCheckTimer <= diff)
+                {
+                    _roomEventCheckTimer = 1000;
+                    UpdateRoomEvent();
+                }
+                else
+                    _roomEventCheckTimer -= diff;
+            }
+
             if (_stadiumCheckTimer <= diff)
             {
                 _stadiumCheckTimer = 1000;
@@ -1153,28 +1156,79 @@ public:
             if (GetData(TYPE_ROOM_EVENT) != NOT_STARTED)
                 return;
 
+            TC_LOG_INFO("scripts.classic", "UBRS room event started: {} room mobs loaded", _roomEventMobGUIDs.size());
+            SetData(TYPE_ROOM_EVENT, IN_PROGRESS);
+            UpdateRoomEvent();
+        }
+
+        // A room keeps its mobs by spawn id, not by GUID. When every player is out of the instance for a few minutes (a wipe and
+        // a corpse run) the grid unloads, and on the way back each living mob is a new object with a new GUID: rooms holding
+        // the old GUIDs never emptied, the rune stayed lit and Emberseer In stayed shut (#435). The spawn id survives a reload.
+        void SortRoomEventMobs(uint8 room, GameObject const* rune)
+        {
+            for (ObjectGuid const& guid : _roomEventMobGUIDs)
+                if (Creature* creature = instance->GetCreature(guid))
+                    if (creature->IsAlive() && creature->GetSpawnId() && creature->GetDistance(rune) < 10.0f)
+                        _roomEventMobSpawns[room].insert(creature->GetSpawnId());
+
+            _roomSorted[room] = true;
+            TC_LOG_INFO("scripts.classic", "UBRS room event: room {} holds {} mobs", room + 1, _roomEventMobSpawns[room].size());
+        }
+
+        bool IsRoomEventSpawnAlive(ObjectGuid::LowType spawnId) const
+        {
+            auto bounds = instance->GetCreatureBySpawnIdStore().equal_range(spawnId);
+            for (auto itr = bounds.first; itr != bounds.second; ++itr)
+                if (itr->second->IsAlive())
+                    return true;
+            return false;
+        }
+
+        void OnRoomRuneCreate(uint8 room, GameObject* go)
+        {
+            _roomRuneGUID[room] = go->GetGUID();
+            // A grid reload brings the rune back lit from its spawn: a room already cleared keeps it out
+            if (_roomDone[room] || GetData(TYPE_ROOM_EVENT) == DONE)
+                go->SetGoState(GO_STATE_READY);
+        }
+
+        // A room is judged only while its rune is loaded: the rune and the room mobs share one grid, so a mob of a loaded room
+        // that has no living object on the map is dead (or gone). An emptied room puts its rune out; all seven open Emberseer In.
+        void UpdateRoomEvent()
+        {
+            if (GetData(TYPE_ROOM_EVENT) != IN_PROGRESS)
+                return;
+
+            uint8 roomsLeft = 0;
             for (uint8 i = 0; i < MAX_ROOMS; ++i)
             {
+                if (_roomDone[i])
+                    continue;
+
                 GameObject* rune = instance->GetGameObject(_roomRuneGUID[i]);
                 if (!rune)
-                    TC_LOG_ERROR("scripts.classic", "UBRS room event: rune {} (room {}) is not spawned in this instance", i + 1, i + 1);
-                if (rune)
                 {
-                    for (ObjectGuid const& guid : _roomEventMobGUIDs)
-                    {
-                        if (Creature* creature = instance->GetCreature(guid))
-                        {
-                            if (creature->IsAlive() && creature->GetDistance(rune) < 10.0f)
-                                _roomEventMobGUIDSorted[i].push_back(guid);
-                        }
-                    }
+                    ++roomsLeft;
+                    continue;
                 }
+
+                if (!_roomSorted[i])
+                    SortRoomEventMobs(i, rune);
+
+                std::erase_if(_roomEventMobSpawns[i], [this](ObjectGuid::LowType spawnId) { return !IsRoomEventSpawnAlive(spawnId); });
+                if (!_roomEventMobSpawns[i].empty())
+                {
+                    ++roomsLeft;
+                    continue;
+                }
+
+                _roomDone[i] = true;
+                rune->SetGoState(GO_STATE_READY);
+                TC_LOG_INFO("scripts.classic", "UBRS room event: room {} is empty, its rune is out", i + 1);
             }
 
-            TC_LOG_INFO("scripts.classic", "UBRS room event started: {} room mobs registered, rooms hold {} {} {} {} {} {} {}", _roomEventMobGUIDs.size(),
-                _roomEventMobGUIDSorted[0].size(), _roomEventMobGUIDSorted[1].size(), _roomEventMobGUIDSorted[2].size(), _roomEventMobGUIDSorted[3].size(),
-                _roomEventMobGUIDSorted[4].size(), _roomEventMobGUIDSorted[5].size(), _roomEventMobGUIDSorted[6].size());
-            SetData(TYPE_ROOM_EVENT, IN_PROGRESS);
+            if (!roomsLeft)
+                SetData(TYPE_ROOM_EVENT, DONE);
         }
 
         // ---- VMaNGOS DialogueHelper replacement ----
@@ -1557,8 +1611,11 @@ public:
         std::array<ObjectGuid, MAX_ROOMS> _roomRuneGUID;
         GuidVector _emberseerRuneGUIDs;
         uint32 _emberseerRuneTimer = 0;
-        std::array<std::list<ObjectGuid>, MAX_ROOMS> _roomEventMobGUIDSorted;
-        std::list<ObjectGuid> _roomEventMobGUIDs;
+        std::array<std::set<ObjectGuid::LowType>, MAX_ROOMS> _roomEventMobSpawns;   // room mobs still alive, by spawn id
+        std::array<bool, MAX_ROOMS> _roomSorted = { };
+        std::array<bool, MAX_ROOMS> _roomDone = { };
+        uint32 _roomEventCheckTimer = 1000;
+        std::list<ObjectGuid> _roomEventMobGUIDs;    // room mobs loaded now (only to sort a room)
         std::list<ObjectGuid> _incanceratorGUIDs;   // VMaNGOS GetIncanceratorGUIDList() - used by scripts outside this folder
         std::list<ObjectGuid> _rookeryEggGUIDs;     // VMaNGOS GetRookeryEggGUIDList() - used by scripts outside this folder
         std::vector<ObjectGuid> _stadiumSpectatorGUIDs;
