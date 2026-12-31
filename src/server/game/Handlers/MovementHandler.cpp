@@ -366,6 +366,16 @@ void WorldSession::HandleMoveWorldportAck()
             player->ResurrectPlayer(0.5f);
             player->SpawnCorpseBones();
         }
+        // #443: a corpse left inside a dungeon or raid is never saved (Player::CreateCorpse), so a ghost who released there and
+        // logged out comes back as a ghost with no corpse at all. Since 0.1.45 a raid release no longer revives at the graveyard
+        // (Player::RepopAtGraveyard), and the Hyjal graveyards have no spirit healer: such a ghost could never come back to life.
+        // Walking into the instance is the run back; it revives here as it would with its corpse inside.
+        else if (!player->HasCorpse() && player->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+        {
+            TC_LOG_INFO("entities.player", "[ghost_revive] {} entered map {} as a ghost with no corpse (lost at logout in an instance): revived at the entrance",
+                player->GetName(), mEntry->ID);
+            player->ResurrectPlayer(0.5f);
+        }
     }
 
     if (mEntry->IsDungeon())
