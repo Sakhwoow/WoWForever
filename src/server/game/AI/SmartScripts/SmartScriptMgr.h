@@ -24,6 +24,7 @@
 #include "WaypointDefines.h"
 #include "advstd.h"
 #include <limits>
+#include <list>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -1755,7 +1756,11 @@ typedef std::unordered_map<uint32, ObjectGuidVector> ObjectVectorMap;
 
 // all events for a single entry
 typedef std::vector<SmartScriptHolder> SmartAIEventList;
-typedef std::vector<SmartScriptHolder> SmartAIEventStoredList;
+// Timed events (SMART_ACTION_CREATE_TIMED_EVENT, group spawns) are added while SmartScript::OnUpdate walks this container:
+// a timed event whose action creates the next one (a chain of SMART_EVENT_TIMED_EVENT_TRIGGERED -> CREATE_TIMED_EVENT)
+// reallocated a vector under the loop and the walk went on through freed memory (urand assert in ProcessTimedAction).
+// A list keeps every holder in place when another one is added.
+typedef std::list<SmartScriptHolder> SmartAIEventStoredList;
 
 // all events for all entries / guids
 typedef std::unordered_map<int64, SmartAIEventList> SmartAIEventMap;
