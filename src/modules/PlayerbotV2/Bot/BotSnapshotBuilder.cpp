@@ -2171,28 +2171,55 @@ static float SelfAoeRadiusOfEntry(Creature const* c)
     return best;
 }
 
-static bool RitualNeedsBot(Player const* p, GameObject const* go)
+static bool RitualNeedsBot(Player const* p, GameObject const* go, bool& hold)
 {
+    hold = false;
     GameObjectTemplate const* info = go->GetGOInfo();
     if (!info || !go->GetOwnerGUID().IsEmpty() || info->ritual.casters < 2)
         return false;   // a warlock's summoning portal (owned) is the warlock's call; one-user rituals need nobody
-    uint32 const used = go->GetUniqueUseCount();
-    if (used == 0 || used >= info->ritual.casters || go->IsUniqueUser(p->GetGUID()) || p->IsInCombat() || !p->IsAlive())
-        return false;
     Group const* g = p->GetGroup();
-    if (!g)
+    if (!g || p->IsInCombat() || !p->IsAlive())
         return false;
-    bool person_started = false;
-    for (ObjectGuid const& user : go->GetUniqueUsers())
+    // A ritual whose script answers the use itself keeps its users in its own list, and the core never counts them (the UBRS Blackrock
+    // Altar, classic_go_blackrock_altar: each user takes the anim spell aura, 16532, and must keep it within 8 y for the ritual to
+    // fire). GetUniqueUsers stays empty there, so a person who clicked it waited alone (Forever #436, 31.12.2026: the bots stood round
+    // him at the altar for six minutes). Its users are the group's players beside it holding that aura.
+    constexpr float kAuraUserYd = 8.0f;
+    uint32 const anim = info->ritual.animSpell;
+    // Only a scripted one: a core ritual counts its users itself, and its anim spell may outlast the ritual on them.
+    bool const aura_users = go->GetUniqueUseCount() == 0 && anim != 0 && go->GetScriptId() != 0;
+    auto uses = [&](Player const* m)
     {
-        Player const* u = ObjectAccessor::GetPlayer(*go, user);
-        if (u && Scenario::PlaysAsHuman(u) && g->IsMember(user))
+        return aura_users ? m->HasAura(anim) && m->GetExactDist(go) <= kAuraUserYd : go->IsUniqueUser(m->GetGUID());
+    };
+    uint32 used = 0;
+    bool person_started = false;
+    if (aura_users)
+    {
+        for (GroupReference const& ref : g->GetMembers())
         {
-            person_started = true;
-            break;
+            Player const* m = ref.GetSource();
+            if (!m || m->GetMap() != go->GetMap() || !m->IsAlive() || !uses(m))
+                continue;
+            ++used;
+            if (Scenario::PlaysAsHuman(m))
+                person_started = true;
         }
     }
-    if (!person_started)
+    else
+    {
+        used = go->GetUniqueUseCount();
+        for (ObjectGuid const& user : go->GetUniqueUsers())
+        {
+            Player const* u = ObjectAccessor::GetPlayer(*go, user);
+            if (u && Scenario::PlaysAsHuman(u) && g->IsMember(user))
+            {
+                person_started = true;
+                break;
+            }
+        }
+    }
+    if (used == 0 || used >= info->ritual.casters || uses(p) || !person_started)
         return false;
     // The group's bots within reach that could fill a place, in guid order: every bot of the group computes the same order, so
     // exactly the missing number go. Not by distance - the bots following the person keep moving, and a pick that changed with
@@ -2204,7 +2231,7 @@ static bool RitualNeedsBot(Player const* p, GameObject const* go)
     {
         Player const* m = ref.GetSource();
         if (!m || m->GetMap() != go->GetMap() || Scenario::PlaysAsHuman(m) || !m->IsAlive() || m->IsInCombat()
-            || go->IsUniqueUser(m->GetGUID()))
+            || uses(m))
             continue;
         if (m->GetExactDist(go) > kReach)
             continue;
@@ -2214,7 +2241,10 @@ static bool RitualNeedsBot(Player const* p, GameObject const* go)
     uint32 const open = info->ritual.casters - used;
     for (uint32 i = 0; i < candidates.size() && i < open; ++i)
         if (candidates[i] == p->GetGUID().GetCounter())
+        {
+            hold = aura_users;
             return true;
+        }
     return false;
 }
 
@@ -8489,7 +8519,7 @@ std::shared_ptr<BotSnapshot const> BotSnapshotBuilder::Build(Player* p, BotAI* b
             n.y = go->GetPositionY();
             n.z = go->GetPositionZ();
             if (n.go_type == GAMEOBJECT_TYPE_RITUAL)
-                n.ritual_join = RitualNeedsBot(p, go);
+                n.ritual_join = RitualNeedsBot(p, go, n.ritual_hold);
             n.hand_door = n.go_type == GAMEOBJECT_TYPE_DOOR;   // the filter above lets in only a shut hand door
             if (n.hand_door && !IsShutHandDoor(go) && !IsListedShutHandDoor(go))
             {

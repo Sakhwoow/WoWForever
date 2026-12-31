@@ -1632,8 +1632,16 @@ bool OwnerUseFire(BotSnapshotView const& s, BotAI& ai, GroupSnapshotView const&,
             return finish("ritual no longer needs this bot");
         emit.use_game_object(o.go);
         ai.end_owner_use();
-        // No Stay: a ritual without an owner has no channel to keep, so the bot goes back to following.
-        TC_LOG_INFO("playerbot.v2", "[ritual_join] {} uses object {} at {:.1f}y", s.name(), o.go.GetCounter(), d);
+        // No Stay: a ritual without an owner has no channel to keep, so the bot goes back to following. One whose users must stay
+        // on it (the UBRS Blackrock Altar drops a user more than 8 y off) keeps the bot there as an ordered use does, until its fight
+        // starts (DispatchInCombat) or two minutes pass (the altar's own wait for the missing users).
+        if (o.ritual_hold)
+        {
+            ai.enter_manual(BotAI::OwnerCommand::Stay, ObjectGuid::Empty, now_ms, 120000u);
+            ai.set_use_stay();
+        }
+        TC_LOG_INFO("playerbot.v2", "[ritual_join] {} uses object {} at {:.1f}y{}", s.name(), o.go.GetCounter(), d,
+                    o.ritual_hold ? ", stays on it" : "");
         ai.set_last_rule_fired("idle:ritual_join_use");
         return true;
     }
@@ -1675,6 +1683,7 @@ bool RitualJoinFire(BotSnapshotView const& s, BotAI& ai, GroupSnapshotView const
         uint32 const now_ms = s.published_at_ms();
         order.set_ms = now_ms ? now_ms : 1u;
         order.ritual = true;
+        order.ritual_hold = o.ritual_hold;
         ai.start_owner_use(order);
         TC_LOG_INFO("playerbot.v2", "[ritual_join] {} joins the ritual at object {} (entry {})", s.name(), o.guid.GetCounter(), o.entry);
         return OwnerUseFire(s, ai, g, emit, now);

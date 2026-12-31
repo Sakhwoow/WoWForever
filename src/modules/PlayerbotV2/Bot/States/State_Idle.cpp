@@ -2798,6 +2798,11 @@ static bool DungeonTryKeyUse(BotSnapshotView const& s, BotAI& ai, BotIntentEmitt
     for (DungeonAdvice::KeyUse const& use : advice.key_uses)
     {
         if (use.tank_only && !tank) continue;
+        // A ritual the party holds together (hold_aura: the UBRS Blackrock Altar) is the autopilot's only while a bot leads the run.
+        // A person who leads starts it himself and idle:ritual_join sends the missing bots; this rule reached his bots only from the
+        // combat dispatch, so they used the altar in the middle of a fight with the room's trash and never once beside him at rest
+        // (Forever #436, 31.12.2026).
+        if (use.hold_aura && !ai.dungeon_active()) continue;
         float const near = use.near_yd > 0.f ? use.near_yd : kKeyUseNearYd;
         float const level = use.level_yd > 0.f ? use.level_yd : kKeyUseLevelYd;
         const float dx = use.x - sx, dy = use.y - sy;

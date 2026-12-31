@@ -1693,6 +1693,9 @@ struct NearbyObject
     // a person in the bot's group has used it, it still needs more users, and this bot is one of the group's bots picked to fill the
     // missing places (in guid order, the same pick in every bot's snapshot), so no more bots go than places are open.
     bool       ritual_join   = false;
+    // RITUAL whose script keeps its own users and needs them to stay (the UBRS Blackrock Altar, classic_go_blackrock_altar: a user
+    // holds the ritual's anim spell aura and must stay within 8 y): the bot that takes a place stays on it after the use.
+    bool       ritual_hold   = false;
 };
 struct NearbyObjectsState
 {
