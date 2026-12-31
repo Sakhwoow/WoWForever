@@ -279,8 +279,11 @@ void AuctionBrowseQuery::Read()
     _worldPacket >> As<uint32>(Filters);
 
     uint32 knownPetsSize = _worldPacket.read<uint32>();
-    uint32 const sizeLimit = sBattlePetSpeciesStore.GetNumRows() / (sizeof(decltype(KnownPets)::value_type) * 8) + 1;
-    if (knownPetsSize >= sizeLimit)
+    // The client sends ceil(speciesRows / 8) mask bytes. The old limit (rows / 8 + 1, rejected when >=) was one byte short
+    // whenever rows is not a multiple of 8 (5204 rows: client sends 651, limit 651), so the whole browse query was dropped
+    // and the "Uncollected only" search spun forever (Forever #432). Allow the full mask plus slack for newer client data.
+    uint32 const sizeLimit = (sBattlePetSpeciesStore.GetNumRows() + 7) / (sizeof(decltype(KnownPets)::value_type) * 8) + 64;
+    if (knownPetsSize > sizeLimit)
         OnInvalidArraySize(knownPetsSize, sizeLimit);
 
     KnownPets.resize(knownPetsSize);
