@@ -21402,6 +21402,12 @@ void Player::LoadCorpse(PreparedQueryResult result)
             else
                 RemovePlayerLocalFlag(PLAYER_LOCAL_FLAG_RELEASE_TIMER);
         }
+        // #433: a ghost with no stored corpse. Corpses inside dungeons and raids are not saved (CreateCorpse), so since the Classic
+        // corpse run (0.1.45) a ghost that logged out on the way back to an instance comes in with no corpse at all: the entrance
+        // refuses it (AreaTriggerNoCorpse) and only the spirit healer was left. Revive it where it stands, as an expired corpse does
+        // (AT_LOGIN_RESURRECT above). Hardcore realms keep their permanent death.
+        else if (HasPlayerFlag(PLAYER_FLAGS_GHOST) && !sWorld->getBoolConfig(CONFIG_CLASSIC_HARDCORE))
+            ResurrectPlayer(0.5f);
     }
 
     RemoveAtLoginFlag(AT_LOGIN_RESURRECT);
