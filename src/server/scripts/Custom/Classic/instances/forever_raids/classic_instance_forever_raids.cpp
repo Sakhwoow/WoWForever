@@ -3406,9 +3406,13 @@ private:
         SelectTargetList(targets, TRAPS_PER_ARROW, SelectTargetMethod::Random, 1, 60.0f, true);   // not the tank if others are near
         if (targets.size() < TRAPS_PER_ARROW)
             SelectTargetList(targets, TRAPS_PER_ARROW, SelectTargetMethod::Random, 0, 60.0f, true);
+        std::string under;   // who each trap lies under: did they (bots, issue #442) walk off before it armed
         for (Unit* target : targets)
+        {
             me->SummonCreature(NPC_FREEZING_TRAP, target->GetPosition(), TEMPSUMMON_TIMED_DESPAWN, 60s);
-        TC_LOG_INFO("server.raids", "[raids] Hyjal Summit Tracker Stillwind Freezing Arrow: {} traps", uint32(targets.size()));
+            under += (under.empty() ? "" : ", ") + target->GetName();
+        }
+        TC_LOG_INFO("server.raids", "[raids] Hyjal Summit Tracker Stillwind Freezing Arrow: {} traps under {}", uint32(targets.size()), under);
     }
 
     void Push(float speedXY, float speedZ)
