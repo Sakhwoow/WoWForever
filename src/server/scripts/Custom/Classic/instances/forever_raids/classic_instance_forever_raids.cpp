@@ -1789,7 +1789,12 @@ class classic_aura_hyjal_assimilation : public AuraScript
 //              every 2 s, then a threat wipe.
 //   Basaltus:  Curse of the Mountain 1313152 (root) on a random player every 25-30 s; Avalanche Wave 1291107 every 20-25 s.
 //              Boulder Toss 1291080 every 14-17 s (world 2026_12_18_85; the boulder rolls from our script, see below).
-//   Astraea:   Phasic Rend 1291146 on the tank every 12-16 s; Prismatic Aegis 1291148 (shield and arcane pulses) every 30-35 s.
+//   Astraea:   Phasic Rend 1291146 on the tank every 12-16 s; Prismatic Aegis 1291148 (shield and arcane pulses), first 12-15 s.
+//              The client's 1291148 is a 1 h aura (2 s pulses 1291150) that triggers the absorb 1291149 (60000 by the 17 Dec
+//              hotfix, no time limit) and the control immunity 1294942 (no time limit); nothing in the data ends them when the
+//              absorb breaks. So the script does (#440, 31 Dec): once 1291149 is gone it removes 1291148 and 1294942, and the
+//              next Aegis comes 30-35 s after the break (INFERRED), never over a shield that still holds. Earlier it was recast
+//              every 30-35 s whatever happened, so a small group never saw the shield go and the pulses never stopped.
 //              Arcane Bloom 1313330 (DBM-Vanilla 4e8e90068) on a random player every 25-30 s, first 15-20 s (INFERRED): when it
 //              runs out or is dispelled it bursts (1291143: launches the player, Arcane damage around) and leaves an Arcane Bloom
 //              patch, area trigger 48181917 with 1291383 (5 yd, 30 s, INFERRED). See classic_aura_hyjal_astraea_arcane_bloom.
@@ -1890,6 +1895,8 @@ struct classic_boss_hyjal_time_lost_battalion : public ScriptedAI
         SPELL_AVALANCHE_WAVE        = 1291107,
         SPELL_PHASIC_REND           = 1291146,
         SPELL_PRISMATIC_AEGIS       = 1291148,
+        SPELL_AEGIS_ABSORB          = 1291149,
+        SPELL_AEGIS_IMMUNITY        = 1294942,
         SPELL_BOULDER_TOSS          = 1291080,
         SPELL_ARCANE_BLOOM          = 1313330,
 
@@ -1921,6 +1928,7 @@ struct classic_boss_hyjal_time_lost_battalion : public ScriptedAI
         me->SetFullHealth();
         _calledNext = false;
         _callWaiting = false;
+        EndAegis(true);
         if (me->GetEntry() == ClassicHyjalBattalion::NPC_VAELORIAN)
         {
             _lap = 1;
@@ -2017,6 +2025,14 @@ struct classic_boss_hyjal_time_lost_battalion : public ScriptedAI
             return;
 
         _events.Update(diff);
+
+        // the Aegis absorb is broken (or never landed): end the pulses and the immunity, the next Aegis 30-35 s from now
+        if (_aegisUp && !me->HasAura(SPELL_AEGIS_ABSORB))
+        {
+            EndAegis(false);
+            _events.ScheduleEvent(EVENT_PRISMATIC_AEGIS, 30s, 35s);
+        }
+
         if (me->HasUnitState(UNIT_STATE_CASTING))
             return;
 
@@ -2060,8 +2076,13 @@ struct classic_boss_hyjal_time_lost_battalion : public ScriptedAI
                     _events.Repeat(12s, 16s);
                     break;
                 case EVENT_PRISMATIC_AEGIS:
+                    if (me->HasAura(SPELL_AEGIS_ABSORB))
+                    {
+                        _aegisUp = true;
+                        break;
+                    }
                     DoCastSelf(SPELL_PRISMATIC_AEGIS);
-                    _events.Repeat(30s, 35s);
+                    _aegisUp = true;
                     break;
                 case EVENT_ARCANE_BLOOM:
                 {
@@ -2112,6 +2133,7 @@ private:
                 _events.ScheduleEvent(EVENT_BOULDER_TOSS, 8s, 11s);
                 break;
             case ClassicHyjalBattalion::NPC_ASTRAEA:
+                EndAegis(true);
                 _events.ScheduleEvent(EVENT_PHASIC_REND, 3s, 7s);
                 _events.ScheduleEvent(EVENT_PRISMATIC_AEGIS, 12s, 15s);
                 _events.ScheduleEvent(EVENT_ARCANE_BLOOM, 15s, 20s);
@@ -2132,6 +2154,7 @@ private:
     void Leave()
     {
         _events.Reset();
+        EndAegis(true);
         me->InterruptNonMeleeSpells(false);
         me->AttackStop();
         SetInactive(true);
@@ -2157,6 +2180,17 @@ private:
                 script->Roll(end);
     }
 
+    // Prismatic Aegis is over: its 1 h pulse aura and the endless control immunity go; withAbsorb also takes the shield itself
+    // (a reset, a leave at 40% or a new turn).
+    void EndAegis(bool withAbsorb)
+    {
+        _aegisUp = false;
+        me->RemoveAurasDueToSpell(SPELL_PRISMATIC_AEGIS);
+        me->RemoveAurasDueToSpell(SPELL_AEGIS_IMMUNITY);
+        if (withAbsorb)
+            me->RemoveAurasDueToSpell(SPELL_AEGIS_ABSORB);
+    }
+
     void ResetGroup()
     {
         for (uint32 entry : { ClassicHyjalBattalion::NPC_VAELORIAN, ClassicHyjalBattalion::NPC_BASALTUS, ClassicHyjalBattalion::NPC_ASTRAEA })
@@ -2179,6 +2213,7 @@ private:
     bool _inactive = false;
     bool _calledNext = false;
     bool _callWaiting = false;
+    bool _aegisUp = false;
 };
 
 // Time-Lost Battalion ground effects (see the Battalion header): a patch the script places as a server-side area trigger whose
