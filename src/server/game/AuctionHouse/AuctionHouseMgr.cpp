@@ -1202,7 +1202,8 @@ void AuctionHouseObject::BuildListBuckets(WorldPackets::AuctionHouse::AuctionLis
     if (filters.HasFlag(AuctionHouseFilterMask::UncollectedOnly))
     {
         knownAppearanceIds = player->GetSession()->GetCollectionMgr()->GetAppearanceIds();
-        knownPetSpecies.resize(std::max(knownPetSpecies.size() * 32, std::size_t(sBattlePetSpeciesStore.GetNumRows())));
+        // from_block_range copies every received byte, so the bitset must hold the whole client mask, not only the server rows (#432)
+        knownPetSpecies.resize(std::max(knownPetBits.size() * 8, std::size_t(sBattlePetSpeciesStore.GetNumRows())));
         boost::from_block_range(knownPetBits.begin(), knownPetBits.end(), knownPetSpecies);
     }
 
