@@ -345,6 +345,31 @@ void Group::ConvertToRaid()
     for (member_citerator citr = m_memberSlots.begin(); citr != m_memberSlots.end(); ++citr)
         if (Player* player = ObjectAccessor::FindPlayer(citr->guid))
             player->UpdateVisibleObjectInteractions(false, true, false, true);
+
+    // Forever #441: a member waiting in a raid instance for the "not in this instance's group" timer (old raid disbanded,
+    // new party formed inside, then converted to a raid) became valid only now: AddMember checked him while the group was
+    // still a party, and nothing rechecked him after the conversion, so he was ported to the graveyard 60 s after the
+    // old raid disbanded. Recheck those members; an unowned instance goes to this group as on entering (MapManager).
+    for (member_citerator citr = m_memberSlots.begin(); citr != m_memberSlots.end(); ++citr)
+    {
+        Player* player = ObjectAccessor::FindPlayer(citr->guid);
+        if (!player || player->m_InstanceValid || !player->IsInWorld())
+            continue;
+
+        InstanceMap* instance = player->GetMap()->ToInstanceMap();
+        if (!instance)
+            continue;
+
+        if (!instance->GetOwningGroup())
+            instance->TrySetOwningGroup(this);
+
+        if (player->CheckInstanceValidity(false))
+        {
+            player->m_InstanceValid = true;
+            TC_LOG_INFO("entities.player", "[instance_valid] {} is valid again in map {} instance {} after the group became a raid: graveyard timer cancelled",
+                player->GetName(), instance->GetId(), instance->GetInstanceId());
+        }
+    }
 }
 
 void Group::ConvertToGroup()
