@@ -5244,7 +5244,10 @@ Result API::mail_send_money(std::string const& recipient_name, uint64 copper,
     CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
     MailDraft(subject, body)
         .AddMoney(copper)
-        .SendMailTo(trans, MailReceiver(info->Guid.GetCounter()),
+        // Recipient online: pass the Player* so the mail is added to the mailbox now and
+        // the client gets the new-mail notice (as mail_send_item does). Forever #474.
+        .SendMailTo(trans, MailReceiver(ObjectAccessor::FindConnectedPlayer(info->Guid),
+                                        info->Guid.GetCounter()),
                     MailSender(p_), MAIL_CHECK_MASK_NONE);
     p_->SaveInventoryAndGoldToDB(trans);  // persist money debit alongside the mail row
     CharacterDatabase.CommitTransaction(trans);
