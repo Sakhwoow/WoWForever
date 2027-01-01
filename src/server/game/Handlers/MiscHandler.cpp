@@ -53,6 +53,7 @@
 #include "RestMgr.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
+#include "SpellMgr.h"
 #include "SpellPackets.h"
 #include "WhoListStorage.h"
 #include "WhoPackets.h"
@@ -454,6 +455,7 @@ void WorldSession::UpdateCampfireRest(uint8 standState)
     static constexpr uint32 GO_CAMP_CHAIR = 612275;
     static constexpr float CHAIR_SEAT_RANGE = 2.0f;     // a seated player stands on the chair's slot
     static constexpr float CAMP_FEATURE_RANGE = 20.0f;
+    static constexpr uint32 CRAFT_AFTER_STAND_MS = 3000;    // how long after standing up a craft may still begin and keep the rest
 
     switch (standState)
     {
@@ -463,11 +465,23 @@ void WorldSession::UpdateCampfireRest(uint8 standState)
         case UNIT_STAND_STATE_SIT_MEDIUM_CHAIR:
         case UNIT_STAND_STATE_SIT_HIGH_CHAIR:
             break;
+        case UNIT_STAND_STATE_STAND:
+            // The client stands the player up when they start a profession craft, and the rest's tooltip says one may craft while it
+            // runs ("sitting or crafting nearby for 1 min"), yet standing took the rest away and the minute began again (#469, Taelis
+            // 2026-01-02). The rest stays on for a moment: if a craft starts (or goes on) it stays while the player crafts, else it is
+            // taken away as before (UpdatePendingCampfireRest).
+            _pendingCampfireRestStandState = 0;
+            if (_player->HasAura(SPELL_CAMPFIRE_REST))
+                _campfireStandGraceEnd = GameTime::GetGameTimeMS() + CRAFT_AFTER_STAND_MS;
+            return;
         default:
             _pendingCampfireRestStandState = 0;
+            _campfireStandGraceEnd = 0;
             _player->RemoveAurasDueToSpell(SPELL_CAMPFIRE_REST);
             return;
     }
+
+    _campfireStandGraceEnd = 0;     // sat down again
 
     if (_player->IsBeingTeleportedNear())
     {
@@ -502,10 +516,56 @@ void WorldSession::UpdateCampfireRest(uint8 standState)
     _player->CastSpell(_player, SPELL_CAMPFIRE_REST, true);
 }
 
+// A player standing up from the camp rest to craft keeps it while the craft goes on (#469). The client stands the player up when a
+// profession spell starts (tailoring, smithing, cooking, ...), a moment before or after the cast reaches us. Each update that a craft
+// is being cast renews the short wait; a stand without a craft (or the moment after the last one) takes the rest away. Moving still
+// ends it by the aura's own interrupt flag, and sitting down again clears the wait (UpdateCampfireRest).
+static constexpr uint32 SKILL_FIRST_AID_ID = 129;    // skill line of First Aid (secondary profession, has no SKILL_ constant)
+static bool IsCraftingSpell(Spell const* spell)
+{
+    if (!spell)
+        return false;
+
+    SkillLineAbilityMapBounds bounds = sSpellMgr->GetSkillLineAbilityMapBounds(spell->GetSpellInfo()->Id);
+    for (SkillLineAbilityMap::const_iterator itr = bounds.first; itr != bounds.second; ++itr)
+    {
+        uint32 const skill = itr->second->SkillLine;
+        if (IsPrimaryProfessionSkill(skill) || skill == SKILL_COOKING || skill == SKILL_FIRST_AID_ID)
+            return true;
+    }
+    return false;
+}
+
+void WorldSession::UpdateCampfireRestStanding()
+{
+    static constexpr uint32 SPELL_CAMPFIRE_REST = 1289723;
+    static constexpr uint32 CRAFT_AFTER_STAND_MS = 3000;
+
+    if (!_campfireStandGraceEnd)
+        return;
+
+    if (!_player->HasAura(SPELL_CAMPFIRE_REST) || _player->IsSitState())
+    {
+        _campfireStandGraceEnd = 0;
+        return;
+    }
+
+    uint32 const now = GameTime::GetGameTimeMS();
+    if (IsCraftingSpell(_player->GetCurrentSpell(CURRENT_GENERIC_SPELL)) || IsCraftingSpell(_player->GetCurrentSpell(CURRENT_CHANNELED_SPELL)))
+        _campfireStandGraceEnd = now + CRAFT_AFTER_STAND_MS;
+    else if (int32(now - _campfireStandGraceEnd) >= 0)
+    {
+        _campfireStandGraceEnd = 0;
+        _player->RemoveAurasDueToSpell(SPELL_CAMPFIRE_REST);
+    }
+}
+
 // The rest of a sit whose seat move has landed: Player::Update calls this after its movement interrupts, so the landing no longer
 // takes the rest away (see UpdateCampfireRest). Only while the player still sits as they sat down.
 void WorldSession::UpdatePendingCampfireRest()
 {
+    UpdateCampfireRestStanding();
+
     if (!_pendingCampfireRestStandState || _player->IsBeingTeleportedNear())
         return;
 
