@@ -47,8 +47,8 @@ namespace
     bool _polling = false;
     bool _pollingWhispers = false;
 
-    // The name the answers come from: one word, so that "/w Хранитель" works. The names are in reserved_name.
-    char const* const KEEPER_NAME = "Хранитель";
+    // The name the answers come from, in reserved_name. Two words on purpose (#467): the client puts the sender name after "/w" on the reply key, and it reads two words as name and surname, so a one-word name ate the first word of the answer (#467)
+    char const* const KEEPER_NAME = "Хранитель Азерота";
 
     enum WhisperKind : uint8
     {
