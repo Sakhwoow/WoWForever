@@ -3491,6 +3491,11 @@ void DecideMove(Plan const& plan, Member const& self, uint32_t now, std::vector<
                 // Each failed probe now says why (refused).
                 bool const rowAdd = std::any_of(rules.tankSpot.begin(), rules.tankSpot.end(),
                                                 [&](TankSpot const& row) { return row.fixed && InTankSpot(row, rule.enemy); });
+                // The same holds for the boss itself: the tank that holds it has its place behind it, wherever the main tank stands. Forever PvE
+                // #460 (Onyxia 02.01.2027, group 6898): the main tank was off at the whelp cave 55 y away, the tank holding her "found no spot
+                // on the axis behind" her on every pass, "fight area 15" (all 15 probes refused by the 35 y radius round the main tank), and she
+                // kept her front, her Flame Breath and Wing Buffet on the raid for a minute and a half.
+                bool const holdsBoss = std::find(rules.bosses.begin(), rules.bosses.end(), rule.enemy) != rules.bosses.end();
                 std::map<std::string, int> refused;
                 // FaceAway::maxTurnDeg past 30: when the line itself has no spot (the far side of a Soul Weaver at Kel'Thuzad's alcove rim lies
                 // in the alcove's keep-out), a spot further round, toward the side. naxx_kelthuzad kt69c / kt69f (1124): 3 and 11 "found no
@@ -3527,7 +3532,7 @@ void DecideMove(Plan const& plan, Member const& self, uint32_t now, std::vector<
                                 continue;
                             }
                         }
-                        if (Usable(bot, px, py, enemy->GetPositionZ(), pz, /*urgent*/ true, /*hazard*/ false, /*fixedPlace*/ rowAdd))
+                        if (Usable(bot, px, py, enemy->GetPositionZ(), pz, /*urgent*/ true, /*hazard*/ false, /*fixedPlace*/ rowAdd || holdsBoss))
                         {
                             found = true;
                             break;
