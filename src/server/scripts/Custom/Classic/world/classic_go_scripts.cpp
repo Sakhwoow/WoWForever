@@ -37,6 +37,7 @@
 #include "SpellMgr.h"
 #include "SpellScript.h"
 #include "UpdateFields.h"
+#include "WorldSession.h"
 #include <array>
 #include <list>
 #include <set>
@@ -74,7 +75,8 @@ struct classic_go_field_repair_bot_74A : public GameObjectAI
 // Classic 1.60 (WoW Forever) camping: sitting near a campfire starts this 60 s rest (WorldSession::HandleStandStateChangeOpcode);
 // when it runs out the player gets the "Boosted ..." buff of every camp feature near where they sit (client spell texts: "Players
 // sitting or crafting nearby for 1 min will gain benefits from other camp features") and, still sitting by the fire, the next rest
-// starts (ymir sniff of the official beta). Standing up removes it early, so the minute has to be sat out in one go.
+// starts (ymir sniff of the official beta). Standing up removes it early, so the minute has to be sat out in one go, except that
+// the stand-up of a profession craft keeps it while the craft goes on (#469).
 enum CampfireRest
 {
     SPELL_CAMPFIRE_REST         = 1289723,
@@ -328,7 +330,9 @@ class classic_spell_campfire_rest : public AuraScript
         if (hasListedBuff && sSpellMgr->GetSpellInfo(SPELL_CAMP_BENEFITS, DIFFICULTY_NONE))
             target->AddAura(SPELL_CAMP_BENEFITS, target);
 
-        if (target->IsSitState())
+        // also for a player who stood up to craft and is still at it (WorldSession::UpdateCampfireRestStanding, #469)
+        Player* restingPlayer = target->ToPlayer();
+        if (target->IsSitState() || (restingPlayer && restingPlayer->GetSession()->IsCampfireRestKeptStanding()))
             target->CastSpell(target, SPELL_CAMPFIRE_REST, true);
 
         // Boosted Rest lasts an hour (duration index 42). A player who already had it (sat at a camp before taking The Great
