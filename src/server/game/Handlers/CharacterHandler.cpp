@@ -1551,21 +1551,13 @@ void WorldSession::HandleLoadScreenOpcode(WorldPackets::Character::LoadingScreen
         DiscordChannel::OnLoadingScreenDone(_player);
 
         // Key bindings (follow-up to #513): the client puts its Classic or Enhanced movement preset back over the player's bindings
-        // after every loading screen (a teleport, a portal, an instance or battleground), not only at login, and #513's fresh time
-        // was sent only at login. Upstream #628 repeats SendAccountDataTimes here. Any SMSG_ACCOUNT_DATA_TIMES the client gets while
-        // it is in the world makes client 71542 append its Edit Mode layouts (types 13 and 14) once more to the ones it already holds
-        // and save that list a second later (#198, EMDIAG log of 27.12.2026: one packet, list x2; three packets, list x4; the same
-        // with a mask of the two bindings types only, the other types going out as 0). So no times packet in the world: the saved
-        // bindings go to the client directly, as the reply to CMSG_REQUEST_ACCOUNT_DATA would (SMSG_UPDATE_ACCOUNT_DATA). Nothing goes
-        // out when none are saved.
-        SendSavedBindings("loading screen");
-
-        // #394: the client's own Lua (Blizzard_RPE_TurnStrafe calls UpdateTurnStrafeBindingsForCharacter after PLAYER_ENTERING_WORLD, a few
-        // seconds after the world is shown, see the movekeys part of the ForeverBots add-on) puts its movement preset back at a moment the
-        // server cannot see: one send right at the end of the loading screen can land before it (Warsong Gulch, 30.12.2026: Q and E back
-        // to movement although the saved bindings had gone out). The same copy goes out twice more, 2 and 6 seconds later (WorldSession::Update).
-        _bindingsRepushLeft = 2;
-        _bindingsRepushTimer = 2000;
+        // after every loading screen (a teleport, a portal, an instance or battleground), not only at login. Upstream #628 answers that
+        // with an account data times packet carrying a fresh time for the bindings: the client downloads them and keeps them.
+        // Restored on 02.01.2027 by the owner's choice (#454): the direct send of the saved bindings (#198, #394) did not hold them.
+        // Known price (#198): any times packet in the world makes client 71542 append its Edit Mode layouts once more, up to the
+        // 1 MiB account data limit. Only the two bindings types are named (as on 26-28.12), and the packet goes out once per
+        // loading screen: repeating it would multiply the layouts further.
+        SendAccountDataTimes(_player->GetGUID(), (1 << GLOBAL_BINDINGS_CACHE) | (1 << PER_CHARACTER_BINDINGS_CACHE));
 
         // Message of the day (worldserver.conf Motd, .server set motd), once per login, as system messages: the client shows those
         // (it showed nothing of SMSG_MOTD sent during the login)
