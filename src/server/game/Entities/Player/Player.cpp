@@ -30364,8 +30364,7 @@ void Player::_LoadSkills(PreparedQueryResult result)
         }
     }
 
-    if (HasSkill(SKILL_FIST_WEAPONS))
-        SetSkill(SKILL_FIST_WEAPONS, 0, GetSkillValue(SKILL_UNARMED), GetMaxSkillValueForLevel());
+    // Forever #483: Fist Weapons (473) has its own training, do not overwrite it with Unarmed (162) on every login
 }
 
 InventoryResult Player::CanEquipUniqueItem(Item* pItem, uint8 eslot, uint32 limit_count) const
